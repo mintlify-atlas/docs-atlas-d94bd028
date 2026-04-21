@@ -1,0 +1,334 @@
+---
+title: 'ece-docker build:compose Command Reference'
+description: 'Full reference for every option accepted by the ece-docker build:compose command, grouped by mode, service, and system settings. Includes defaults and examples.'
+keywords: ['ece-docker build:compose', 'docker-compose.yml', 'magento cloud docker', 'CLI options', 'build compose']
+---
+
+The `build:compose` command generates a `docker-compose.yml` file in your project root. It reads your Cloud configuration files (`.magento.app.yaml` and `.magento/services.yaml`) and merges any options you pass on the command line on top of that configuration. CLI options always take precedence over values from the YAML files.
+
+```bash
+./vendor/bin/ece-docker build:compose [options]
+```
+
+After the file is written, the command also generates `docker/config.php.dist` and `docker/config.env` with environment variables derived from the service configuration.
+
+<Note>
+  Run this command from the root of your Magento project, where your `vendor/` directory and Cloud YAML files are located.
+</Note>
+
+## Mode options
+
+These options control the overall environment mode and file sync strategy.
+
+<ParamField query="--mode" type="string">
+  Sets the environment mode. Accepted values: `production` (default), `developer`.
+
+  In `production` mode, files are baked into the container volumes at deploy time to mirror the Cloud deployment pipeline. In `developer` mode, your local project files are mounted directly into the containers so that code changes are available immediately.
+
+  Short form: `-m`.
+</ParamField>
+
+<ParamField query="--sync-engine" type="string">
+  Selects the file synchronization engine for developer mode. Has no effect in production mode. Accepted values: `docker-sync`, `mutagen`, `native` (default), `manual-native`.
+
+  <Warning>
+    The `docker-sync` engine is deprecated and will be removed in the next minor release.
+  </Warning>
+</ParamField>
+
+## Service options
+
+Service options control which services appear in the generated `docker-compose.yml` and at which version. For full details on every service flag, see [Service options](/cli/service-options).
+
+<ParamField query="--php" type="string">
+  PHP version. Overrides the version read from the `type` field in `.magento.app.yaml`.
+
+  Example: `--php=8.3`
+</ParamField>
+
+<ParamField query="--nginx" type="string">
+  Nginx version.
+
+  Example: `--nginx=1.24`
+</ParamField>
+
+<ParamField query="--db" type="string">
+  MariaDB version for the main database container.
+
+  Example: `--db=10.6`
+</ParamField>
+
+<ParamField query="--db-image" type="string">
+  Fully qualified Docker image name to use for the main database container instead of the default `mariadb` image.
+
+  Example: `--db-image=mariadb:10.6`
+</ParamField>
+
+<ParamField query="--redis" type="string">
+  Redis version. Enables the Redis service.
+
+  Example: `--redis=7.2`
+</ParamField>
+
+<ParamField query="--valkey" type="string">
+  Valkey version. Enables the Valkey service (Redis-compatible cache backend).
+
+  Example: `--valkey=8.0`
+</ParamField>
+
+<ParamField query="--activemq-artemis" type="string">
+  ActiveMQ Artemis version. Enables the ActiveMQ Artemis message broker.
+
+  Example: `--activemq-artemis=2.31`
+</ParamField>
+
+<ParamField query="--es" type="string">
+  Elasticsearch version. Enables the Elasticsearch service.
+
+  Example: `--es=8.11`
+</ParamField>
+
+<ParamField query="--os" type="string">
+  OpenSearch version. Enables the OpenSearch service.
+
+  Example: `--os=2.12`
+</ParamField>
+
+<ParamField query="--rmq" type="string">
+  RabbitMQ version. Enables the RabbitMQ message broker.
+
+  Example: `--rmq=3.12`
+</ParamField>
+
+<ParamField query="--node" type="string">
+  Node.js version. Enables a Node.js container.
+
+  Example: `--node=20`
+</ParamField>
+
+<ParamField query="--selenium-version" type="string">
+  Selenium version. Enables the Selenium container at the specified version.
+
+  Example: `--selenium-version=4.18`
+</ParamField>
+
+<ParamField query="--selenium-image" type="string">
+  Custom Selenium Docker image. Enables the Selenium container using the specified image.
+
+  Example: `--selenium-image=selenium/standalone-firefox:4.18`
+</ParamField>
+
+<ParamField query="--zookeeper-version" type="string">
+  Zookeeper version. Enables the Zookeeper container and the `zookeeper` PHP extension.
+
+  Example: `--zookeeper-version=3.9`
+</ParamField>
+
+<ParamField query="--zookeeper-image" type="string">
+  Custom Zookeeper Docker image. Enables the Zookeeper container using the specified image and enables the `zookeeper` PHP extension.
+
+  Example: `--zookeeper-image=zookeeper:3.9`
+</ParamField>
+
+### Disable flags
+
+<ParamField query="--no-es" type="boolean">
+  Disables Elasticsearch even if it is defined in `.magento/services.yaml`.
+</ParamField>
+
+<ParamField query="--no-os" type="boolean">
+  Disables OpenSearch even if it is defined in `.magento/services.yaml`.
+</ParamField>
+
+<ParamField query="--no-redis" type="boolean">
+  Disables Redis even if it is defined in `.magento/services.yaml`.
+</ParamField>
+
+<ParamField query="--no-db" type="boolean">
+  Removes the main database container from the build.
+</ParamField>
+
+<ParamField query="--no-mailhog" type="boolean">
+  Removes the MailHog container. MailHog is enabled by default.
+</ParamField>
+
+<ParamField query="--no-varnish" type="boolean">
+  Removes the Varnish reverse proxy container. Varnish is enabled by default.
+</ParamField>
+
+## System options
+
+System options control host networking, ports, environment variables, and other build-level settings. For full details see [System options](/cli/system-options).
+
+<ParamField query="--host" type="string">
+  Virtual hostname for the environment. Default: `magento2.docker`.
+</ParamField>
+
+<ParamField query="--port" type="string">
+  HTTP port. Default: `80`.
+</ParamField>
+
+<ParamField query="--tls-port" type="string">
+  HTTPS port for the TLS termination container. Default: `443`.
+</ParamField>
+
+<ParamField query="--no-tls" type="boolean">
+  Removes the TLS termination container from the build.
+</ParamField>
+
+<ParamField query="--with-cron" type="boolean">
+  Adds a dedicated cron container. Cron jobs are read from the `crons` section of `.magento.app.yaml`.
+</ParamField>
+
+<ParamField query="--with-selenium" type="boolean">
+  Adds a Selenium container using the latest default image.
+</ParamField>
+
+<ParamField query="--with-zookeeper" type="boolean">
+  Adds a Zookeeper container and enables the `zookeeper` PHP extension.
+</ParamField>
+
+<ParamField query="--with-test" type="boolean">
+  Adds a dedicated test runner container for the Magento Functional Testing Framework (MFTF).
+</ParamField>
+
+<ParamField query="--with-xdebug" type="boolean">
+  Adds the `fpm_xdebug` sidecar container and enables Xdebug. Xdebug is disabled by default.
+</ParamField>
+
+<ParamField query="--with-entrypoint" type="boolean">
+  Mounts the `.docker/mysql/docker-entrypoint-initdb.d` directory as a volume in the database container. Use this to run SQL scripts on database initialization.
+</ParamField>
+
+<ParamField query="--with-mariadb-conf" type="boolean">
+  Mounts the `.docker/mysql/mariadb.conf.d` directory as a volume in the database container. Use this to supply custom MariaDB configuration files.
+</ParamField>
+
+<ParamField query="--no-tmp-mounts" type="boolean">
+  Removes the `/tmp` mounted volume from the PHP containers.
+</ParamField>
+
+<ParamField query="--env-vars" type="string">
+  A JSON-encoded string of Cloud environment variables to inject into the configuration. These values are written to `docker/config.env`.
+
+  Example: `--env-vars='{"MAGENTO_CLOUD_VARIABLES":{"ADMIN_EMAIL":"admin@example.com"}}'`
+</ParamField>
+
+<ParamField query="--installation-type" type="string" default="composer">
+  Sets the `INSTALLATION_TYPE` variable. Accepted values: `composer` (default), `git`.
+</ParamField>
+
+<ParamField query="--expose-db-port" type="string">
+  Exposes the main database container on the specified host port.
+
+  Example: `--expose-db-port=3306`
+</ParamField>
+
+<ParamField query="--expose-db-quote-port" type="string">
+  Exposes the quote database container on the specified host port.
+</ParamField>
+
+<ParamField query="--expose-db-sales-port" type="string">
+  Exposes the sales database container on the specified host port.
+</ParamField>
+
+<ParamField query="--db-increment-increment" type="string">
+  Sets the `auto_increment_increment` system variable on the database. Useful for multi-database Galera-style setups.
+</ParamField>
+
+<ParamField query="--db-increment-offset" type="string">
+  Sets the `auto_increment_offset` system variable on the database.
+</ParamField>
+
+<ParamField query="--es-env-var" type="string[]">
+  Passes an environment variable to the Elasticsearch container. Can be repeated.
+
+  Example: `--es-env-var "ES_JAVA_OPTS=-Xms512m -Xmx512m"`
+</ParamField>
+
+<ParamField query="--os-env-var" type="string[]">
+  Passes an environment variable to the OpenSearch container. Can be repeated.
+
+  Example: `--os-env-var "ES_JAVA_OPTS=-Xms512m -Xmx512m"`
+</ParamField>
+
+<ParamField query="--mailhog-smtp-port" type="string" default="1025">
+  Host port for the MailHog SMTP server.
+</ParamField>
+
+<ParamField query="--mailhog-http-port" type="string" default="8025">
+  Host port for the MailHog web UI.
+</ParamField>
+
+<ParamField query="--nginx-worker-processes" type="string" default="1">
+  Number of Nginx worker processes. Accepts an integer or `auto`.
+</ParamField>
+
+<ParamField query="--nginx-worker-connections" type="string" default="1024">
+  Maximum number of simultaneous connections each Nginx worker process can handle.
+</ParamField>
+
+<ParamField query="--custom-registry" type="string">
+  Pulls all Docker images from a custom registry mirror instead of Docker Hub.
+
+  Example: `--custom-registry=123.example.com`
+</ParamField>
+
+<ParamField query="--root-dir" type="string">
+  Overrides the root directory that Docker mounts as the Magento application root.
+
+  Example: `--root-dir=./magento2`
+</ParamField>
+
+## Examples
+
+Generate a minimal developer mode environment:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer
+```
+
+Generate a production mode environment with PHP 8.3, Redis, and OpenSearch:
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --mode=production \
+  --php=8.3 \
+  --redis=7.2 \
+  --os=2.12
+```
+
+Add Xdebug and a cron container in developer mode:
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --mode=developer \
+  --with-xdebug \
+  --with-cron
+```
+
+Use Mutagen for file sync and expose the database port:
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --mode=developer \
+  --sync-engine=mutagen \
+  --expose-db-port=3306
+```
+
+Use a custom hostname and disable Varnish:
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --host=mystore.docker \
+  --no-varnish
+```
+
+Pass OpenSearch environment variables and set a custom registry:
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --os=2.12 \
+  --os-env-var "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
+  --custom-registry=registry.example.com
+```

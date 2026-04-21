@@ -1,0 +1,197 @@
+---
+title: 'ece-docker build:custom:compose Command Reference'
+description: 'Reference for the build:custom:compose command, which generates a docker-compose.yml from a JSON string instead of Cloud YAML files.'
+keywords: ['ece-docker build:custom:compose', 'custom compose', 'JSON config', 'magento cloud docker', 'custom source']
+---
+
+The `build:custom:compose` command generates a `docker-compose.yml` without reading `.magento.app.yaml` or `.magento/services.yaml`. Instead, you supply the entire configuration as a JSON string passed directly as a command argument. This is useful for scripted or CI environments where the Cloud YAML files are not present, or when you want to define an environment that differs significantly from your Cloud configuration.
+
+```bash
+./vendor/bin/ece-docker build:custom:compose '<json-string>'
+```
+
+The command writes `docker-compose.yml` to your project root and generates `docker/config.php.dist` and `docker/config.env` from the resolved configuration, exactly as `build:compose` does.
+
+<Note>
+  The JSON string is parsed by PHP's `json_decode`. If the string is not valid JSON, the command exits with a `ConfigurationMismatchException` error.
+</Note>
+
+## Arguments
+
+<ParamField path="source" type="string" required>
+  A valid JSON string representing the configuration source. This string is decoded and used as the sole application-level configuration input. The base defaults from `BaseSource` are applied first; the JSON values override them.
+</ParamField>
+
+## JSON structure
+
+The JSON object mirrors the internal configuration repository used by all source files. The top-level keys map directly to the configuration paths defined in `SourceInterface`.
+
+### Top-level keys
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `system` | object | System-level settings: mode, host, port, sync engine, and more. |
+| `services` | object | Service definitions keyed by service name. |
+| `install` | object | Installation type (`composer` or `git`). |
+| `variables` | object | Cloud environment variables written to `docker/config.env`. |
+| `mounts` | object | Mount path definitions. |
+| `hooks` | object | Build and deploy hook commands. |
+
+### `system` object
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `mode` | string | `production` | Environment mode: `production` or `developer`. |
+| `host` | string | `magento2.docker` | Virtual hostname. |
+| `port` | string | `80` | HTTP port. |
+| `tls_port` | string | `443` | HTTPS port. |
+| `sync_engine` | string | `native` | File sync engine for developer mode. |
+| `tmp_mounts` | boolean | `true` | Whether `/tmp` volumes are mounted. |
+| `custom_registry` | string | — | Custom Docker registry mirror. |
+| `root_dir` | string | — | Custom application root directory. |
+| `expose_db_ports` | string | — | Host port for the main database. |
+| `expose_db_quote_ports` | string | — | Host port for the quote database. |
+| `expose_db_sales_ports` | string | — | Host port for the sales database. |
+| `db_entrypoint` | boolean | `false` | Mount the DB entrypoint volume. |
+| `mariadb_conf` | boolean | `false` | Mount the MariaDB config volume. |
+| `mailhog.smtp_port` | string | `1025` | MailHog SMTP host port. |
+| `mailhog.http_port` | string | `8025` | MailHog HTTP host port. |
+| `nginx.worker_processes` | string | `1` | Nginx worker process count. |
+| `nginx.worker_connections` | string | `1024` | Max connections per Nginx worker. |
+| `db.increment_increment` | string | — | `auto_increment_increment` database variable. |
+| `db.increment_offset` | string | — | `auto_increment_offset` database variable. |
+
+### `services` object
+
+Each key inside `services` is a service name. Each service object accepts `enabled`, `version`, and optionally `image` and `configuration` keys.
+
+| Service key | Description |
+|------------|-------------|
+| `php` | PHP service (FPM and CLI containers). |
+| `nginx` | Nginx web server. |
+| `db` | Main MariaDB database. |
+| `db_quote` | Quote database (multi-database setup). |
+| `db_sales` | Sales database (multi-database setup). |
+| `redis` | Redis cache. |
+| `valkey` | Valkey cache (Redis-compatible). |
+| `elasticsearch` | Elasticsearch search engine. |
+| `opensearch` | OpenSearch search engine. |
+| `rabbitmq` | RabbitMQ message broker. |
+| `activemq-artemis` | ActiveMQ Artemis message broker. |
+| `node` | Node.js container. |
+| `selenium` | Selenium test browser. |
+| `zookeeper` | Zookeeper coordination service. |
+| `mailhog` | MailHog email catcher. |
+| `varnish` | Varnish reverse proxy. |
+| `tls` | TLS termination container. |
+| `cron` | Cron job container. |
+
+### Service object shape
+
+```json
+{
+  "services": {
+    "<service-name>": {
+      "enabled": true,
+      "version": "8.3",
+      "image": "optional/custom-image:tag"
+    }
+  }
+}
+```
+
+## JSON format example
+
+The following JSON defines a developer mode environment with PHP 8.3, Redis, and OpenSearch, with the default hostname overridden:
+
+```json
+{
+  "system": {
+    "mode": "developer",
+    "host": "mystore.docker",
+    "port": "80",
+    "tls_port": "443"
+  },
+  "services": {
+    "php": {
+      "enabled": true,
+      "version": "8.3"
+    },
+    "nginx": {
+      "enabled": true,
+      "version": "1.24"
+    },
+    "db": {
+      "enabled": true,
+      "version": "10.6"
+    },
+    "redis": {
+      "enabled": true,
+      "version": "7.2"
+    },
+    "opensearch": {
+      "enabled": true,
+      "version": "2.12"
+    },
+    "mailhog": {
+      "enabled": true
+    },
+    "varnish": {
+      "enabled": true
+    },
+    "tls": {
+      "enabled": true
+    }
+  },
+  "install": {
+    "type": "composer"
+  }
+}
+```
+
+## Examples
+
+Generate a minimal production environment:
+
+```bash
+./vendor/bin/ece-docker build:custom:compose '{"system":{"mode":"production"}}'
+```
+
+Generate a developer environment with PHP 8.3 and Redis:
+
+```bash
+./vendor/bin/ece-docker build:custom:compose '{
+  "system": {"mode": "developer"},
+  "services": {
+    "php": {"enabled": true, "version": "8.3"},
+    "redis": {"enabled": true, "version": "7.2"}
+  }
+}'
+```
+
+Pass the JSON from a file using command substitution:
+
+```bash
+./vendor/bin/ece-docker build:custom:compose "$(cat my-docker-config.json)"
+```
+
+Use in a CI pipeline with an inline configuration:
+
+```bash
+CONFIG='{"system":{"mode":"production","host":"test.docker"},"services":{"php":{"enabled":true,"version":"8.3"},"db":{"enabled":true,"version":"10.6"}}}'
+./vendor/bin/ece-docker build:custom:compose "$CONFIG"
+```
+
+<Tip>
+  When building the JSON string in a shell script, use single quotes around the entire argument or use a variable to avoid escaping issues.
+</Tip>
+
+## Differences from build:compose
+
+| Aspect | `build:compose` | `build:custom:compose` |
+|--------|-----------------|------------------------|
+| Reads `.magento.app.yaml` | Yes | No |
+| Reads `.magento/services.yaml` | Yes | No |
+| Accepts CLI flags | Yes | No (JSON argument only) |
+| Prepends command to generated YAML | Yes | No |
+| Use case | Normal project workflow | Scripted or CI environments |

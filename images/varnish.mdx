@@ -1,0 +1,71 @@
+---
+title: 'Varnish Docker Image for Magento Cloud Docker'
+description: 'Reference for Varnish cache images in Magento Cloud Docker, covering available versions, the default Magento VCL, and how to disable Varnish.'
+keywords: ['varnish docker image', 'magento cloud docker varnish', 'varnish vcl', 'magento cache', 'varnish 6.6', 'no-varnish']
+---
+
+Magento Cloud Docker includes Varnish as the default full-page cache layer in front of Nginx. Each image is built directly from the corresponding official `varnish` base image and ships with a default VCL file tuned for Magento's caching requirements. Varnish is enabled by default in every generated environment unless you explicitly opt out.
+
+## Available versions
+
+| Version | Image tag |
+|---|---|
+| 6.0 | `magento/magento-cloud-docker-varnish:6.0` |
+| 6.2 | `magento/magento-cloud-docker-varnish:6.2` |
+| 6.5 | `magento/magento-cloud-docker-varnish:6.5` |
+| 6.6 | `magento/magento-cloud-docker-varnish:6.6` |
+| 7.0 | `magento/magento-cloud-docker-varnish:7.0` |
+| 7.1 | `magento/magento-cloud-docker-varnish:7.1` |
+| 7.1.1 | `magento/magento-cloud-docker-varnish:7.1.1` |
+
+The default version used when you run `build:compose` without specifying a Varnish version is `6.6`. The full image tag in the generated `docker-compose.yml` also includes the Magento Cloud Docker package version, for example `6.6-1.4.2`.
+
+## VCL configuration
+
+Every Varnish image ships a default Magento VCL at `/etc/varnish/default.vcl`. The VCL is based on VCL 4.0 and implements the caching behaviour expected by Magento Commerce.
+
+Key behaviours defined in the default VCL:
+
+- **Cache purging** — accepts `PURGE` requests carrying an `X-Magento-Tags-Pattern` header and performs a tag-based ban
+- **XDebug passthrough** — bypasses the cache for requests that carry an `XDEBUG_SESSION` cookie, routing them directly to the backend
+- **Static asset caching** — strips cookies and HTTPS headers from requests for images, CSS, JS, fonts, and other static file extensions so they are cached unconditionally
+- **Compression** — applies gzip encoding to text responses and JavaScript files via `do_gzip`
+- **ESI processing** — enables ESI (`do_esi = true`) for `text/*` content types
+- **Cache-Control handling** — marks responses with `Cache-Control: private` as uncacheable; serves non-200/404 responses with a zero TTL
+- **Hit-For-Pass** — sets a 120-second Hit-For-Pass TTL for responses that should not be cached, preventing cache stampedes
+- **X-Magento-Cache-Debug header** — adds `HIT` or `MISS` to each response for easy debugging
+- **URL normalisation** — strips `gclid` tracking parameters from query strings to reduce cache fragmentation
+- **Multi-site support** — hashes the `Host` header so each site in a multi-site setup maintains its own cache entries
+
+The backend is pre-configured to forward requests to the `web` service on port `8080`:
+
+```vcl
+backend default {
+    .host = "web";
+    .port = "8080";
+    .first_byte_timeout = 300s;
+    .between_bytes_timeout = 300s;
+}
+```
+
+<Note>
+  The VCL file is embedded in the image at build time. To use a custom VCL in your local environment, mount a replacement file over `/etc/varnish/default.vcl` in your `docker-compose.override.yml`.
+</Note>
+
+## Disabling Varnish
+
+If you want to remove Varnish from your local environment and have Nginx serve requests directly, pass the `--no-varnish` flag to `build:compose`:
+
+```bash
+./vendor/bin/ece-docker build:compose --no-varnish
+```
+
+With this flag set, the `varnish` service is omitted from the generated `docker-compose.yml` and traffic flows directly from the TLS termination layer to the Nginx container.
+
+<Warning>
+  Disabling Varnish changes the request path in your local environment compared to production. If you rely on Varnish caching behaviour or tag-based purges during development, keep Varnish enabled.
+</Warning>
+
+## Environment variables
+
+The Varnish container does not expose custom environment variables beyond what the official base image provides. Cache behaviour is controlled entirely through the VCL file.

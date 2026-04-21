@@ -1,0 +1,159 @@
+---
+title: 'Passing environment variables to Cloud Docker containers'
+description: 'How to pass Magento Cloud environment variables into Docker containers using --env-vars, config.php, and the variables section of .magento.env.yaml.'
+keywords: ['magento cloud docker', 'environment variables', 'MAGENTO_CLOUD_VARIABLES', 'env-vars', 'config.php', 'magento.env.yaml']
+---
+
+Magento Cloud Docker injects environment variables into containers so that Magento's ece-tools deployment scripts behave the same way inside Docker as they do on the actual Adobe Commerce Cloud infrastructure. Understanding how these variables flow from configuration files into the running containers lets you reproduce Cloud behavior precisely in your local environment.
+
+## How variables reach the containers
+
+The variable pipeline has two stages. First, variables are assembled at build time by `build:compose` and written to `.docker/config.php`. Second, when you run `docker-compose up`, that file is read and its values are injected as environment variables into every service container that needs them.
+
+```mermaid
+flowchart LR
+    A[".magento.env.yaml\n(variables section)"] -->|--env-vars flag| B["build:compose"]
+    C[".magento.docker.yml\n(variables key)"] --> B
+    D[".docker/config.php\n(existing values)"] --> B
+    B -->|writes| E[".docker/config.php"]
+    E -->|docker-compose up| F["Service containers\n(deploy, build, fpm, web…)"]
+```
+
+## Passing variables with `--env-vars`
+
+The `--env-vars` flag accepts a JSON-encoded object whose keys and values become entries in the `variables` map. This is the primary way to inject values at build time without editing any YAML file.
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --mode developer \
+  --env-vars '{"MAGENTO_CLOUD_VARIABLES":{"UPDATE_URLS":"true","SKIP_HTML_MINIFICATION":"true"}}'
+```
+
+<Warning>
+  The entire JSON string must be valid. If `json_decode` fails, the flag is silently ignored and no variables are set from that argument. Wrap the JSON in single quotes on Unix shells to avoid shell interpolation.
+</Warning>
+
+### JSON format
+
+The value of `--env-vars` must be a flat or nested JSON object. Flat string values are written as-is. The four `MAGENTO_CLOUD_*` variables listed below accept objects or arrays—Cloud Docker encodes them as base64-encoded JSON before writing them to `config.php`, exactly as the Cloud platform does.
+
+```json
+{
+  "MAGENTO_CLOUD_VARIABLES": {
+    "UPDATE_URLS": "true",
+    "SKIP_HTML_MINIFICATION": "true"
+  },
+  "MAGENTO_CLOUD_RELATIONSHIPS": {
+    "database": [{ "host": "db", "port": 3306 }]
+  },
+  "PHP_MEMORY_LIMIT": "4096M"
+}
+```
+
+## Base64-encoded Cloud variables
+
+Four special variables are automatically base64-encoded when written to `config.php` and decoded when read back, mirroring the behavior of the Cloud platform:
+
+| Variable | Description |
+|----------|-------------|
+| `MAGENTO_CLOUD_RELATIONSHIPS` | Service connection strings for the database, cache, search, and queue services. |
+| `MAGENTO_CLOUD_ROUTES` | Route definitions for the application. |
+| `MAGENTO_CLOUD_VARIABLES` | Custom environment variables set in the Cloud console or `.magento.env.yaml`. |
+| `MAGENTO_CLOUD_APPLICATION` | Application metadata from `.magento.app.yaml`. |
+
+Any other key in the `--env-vars` payload must be a scalar (string, integer, boolean). Passing a non-scalar value for a key that is not in the list above will throw a `ConfigurationMismatchException`.
+
+## Variables set by CloudBaseSource
+
+`CloudBaseSource` seeds a set of variables before any project files are read. These mirror the values that Adobe Commerce Cloud injects at runtime and are present in every build:
+
+| Variable | Default value | Purpose |
+|----------|---------------|---------|
+| `PHP_MEMORY_LIMIT` | `2048M` | PHP memory limit for CLI scripts and FPM. |
+| `UPLOAD_MAX_FILESIZE` | `64M` | Maximum file upload size. |
+| `MAGENTO_ROOT` | `/app` | Absolute path to the Magento application inside the container. |
+| `PHP_IDE_CONFIG` | `serverName=magento_cloud_docker` | IDE server name for Xdebug path mapping. |
+| `XDEBUG_CONFIG` | `client_host=host.docker.internal` | Xdebug client host. Change this to `172.17.0.1` on Linux if `host.docker.internal` does not resolve. |
+
+You can override any of these by passing the same key in `--env-vars` or in the `variables` section of `.magento.docker.yml`.
+
+## Variables set automatically at build time
+
+In addition to the seeded values, two variables are always set based on build context:
+
+| Variable | Value | Set by |
+|----------|-------|--------|
+| `INSTALLATION_TYPE` | `composer` or `git` | Determined by `--installation-type`. Default: `composer`. |
+| `MFTF_UTILS` | `1` | Added automatically when `--with-test` is used. |
+| `MAGENTO_RUN_MODE` | `developer` | Added when building in developer mode (`--mode developer`). |
+
+## The `.magento.env.yaml` variables section
+
+Adobe Commerce Cloud uses the `variables.env` section of `.magento.env.yaml` to set `MAGENTO_CLOUD_VARIABLES` entries. To replicate this locally, encode the same values as JSON and pass them with `--env-vars`.
+
+```yaml
+# .magento.env.yaml (Cloud format)
+variables:
+  env:
+    CONFIG__DEFAULT__PAYMENT__STRIPE__TEST_MODE: '1'
+    UPDATE_URLS: 'true'
+    SKIP_HTML_MINIFICATION: 'true'
+```
+
+Equivalent `--env-vars` value:
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --env-vars '{
+    "MAGENTO_CLOUD_VARIABLES": {
+      "CONFIG__DEFAULT__PAYMENT__STRIPE__TEST_MODE": "1",
+      "UPDATE_URLS": "true",
+      "SKIP_HTML_MINIFICATION": "true"
+    }
+  }'
+```
+
+## Persisting variables in `.magento.docker.yml`
+
+Instead of passing `--env-vars` on every build, you can declare variables in `.magento.docker.yml` under the `variables` key. These are read by `ConfigSource` and merged before `CliSource`, so they can still be overridden by `--env-vars` at the command line.
+
+```yaml
+# .magento.docker.yml
+name: myapp
+variables:
+  PHP_MEMORY_LIMIT: '4096M'
+  MAGENTO_CLOUD_VARIABLES:
+    UPDATE_URLS: 'true'
+    SKIP_HTML_MINIFICATION: 'true'
+```
+
+## The `.docker/config.php` file
+
+`build:compose` writes the assembled variable map to `.docker/config.php`. Commit this file to version control so that all team members share the same variable set without having to pass `--env-vars` manually.
+
+```php
+<?php
+// .docker/config.php (auto-generated)
+return [
+    'PHP_MEMORY_LIMIT' => '2048M',
+    'UPLOAD_MAX_FILESIZE' => '64M',
+    'MAGENTO_ROOT' => '/app',
+    'PHP_IDE_CONFIG' => 'serverName=magento_cloud_docker',
+    'XDEBUG_CONFIG' => 'client_host=host.docker.internal',
+    'MAGENTO_CLOUD_VARIABLES' => 'eyJVUERBVEVfVVJMUyI6InRydWUifQ==',
+];
+```
+
+<Note>
+  The values of `MAGENTO_CLOUD_RELATIONSHIPS`, `MAGENTO_CLOUD_ROUTES`, `MAGENTO_CLOUD_VARIABLES`, and `MAGENTO_CLOUD_APPLICATION` are stored as base64-encoded strings in this file. They are decoded automatically when the file is read at container startup.
+</Note>
+
+## MailHog sendmail path
+
+When MailHog is enabled, the `deploy` and `build` containers automatically receive:
+
+```text
+SENDMAIL_PATH=/usr/local/bin/mhsendmail --smtp-addr=mailhog:1025
+```
+
+This routes all PHP `mail()` calls through MailHog's built-in SMTP server so outgoing email is captured and visible at `http://magento2.docker:8025`.

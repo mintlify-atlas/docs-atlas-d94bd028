@@ -1,0 +1,160 @@
+---
+title: "Troubleshooting Magento Cloud Docker Issues"
+description: "Diagnose and fix common Magento Cloud Docker problems including containers failing to start, site access errors, sync issues, and permission errors."
+keywords: ["troubleshooting", "cloud docker", "docker-compose", "containers", "errors", "debugging"]
+---
+
+Most problems with Magento Cloud Docker fall into a small set of categories: containers that fail to start, network or DNS issues that prevent you from reaching the site, file-sync delays, and resource constraints. This page covers the most common issues along with the commands you need to diagnose them quickly.
+
+## Diagnostic commands
+
+Run these commands first when something goes wrong. They give you the information needed to understand the state of the stack before diving into specific issues.
+
+```bash
+# Show the status of all services
+docker-compose ps
+
+# Stream logs from all services
+docker-compose logs
+
+# Stream logs from a specific service
+docker-compose logs fpm
+
+# Open a shell inside a running container
+docker-compose exec fpm bash
+
+# Inspect a container's environment variables and mounts
+docker inspect $(docker-compose ps -q fpm)
+```
+
+## Common issues
+
+<AccordionGroup>
+  <Accordion title="Containers fail to start">
+    When one or more containers exit immediately after `docker-compose up`, check the logs for the affected service.
+
+    ```bash
+    docker-compose logs <service>
+    ```
+
+    Common causes and fixes:
+
+    - **Port conflict** — Another process on your machine is already using a port that Docker is trying to bind. Find it with `lsof -i :<port>` (macOS/Linux) or `netstat -ano | findstr :<port>` (Windows) and stop it, or change the port in `docker-compose.override.yml`.
+    - **Image pull failure** — The image cannot be pulled because of a network issue or an incorrect registry. Run `docker-compose pull` to retry and review any error output.
+    - **Insufficient disk space** — Docker needs space for image layers. Run `docker system prune` to clean up unused images, containers, and volumes.
+
+    After resolving the underlying cause, restart the stack:
+
+    ```bash
+    docker-compose down && docker-compose up -d
+    ```
+  </Accordion>
+
+  <Accordion title="Site not accessible at magento2.docker">
+    By default the environment uses `magento2.docker` as its hostname (set in `BaseSource::DEFAULT_HOST`). Your machine will not resolve this name unless it has a hosts file entry.
+
+    Add the following line to your hosts file:
+
+    ```
+    127.0.0.1 magento2.docker
+    ```
+
+    | OS | Hosts file location |
+    |---|---|
+    | macOS / Linux | `/etc/hosts` |
+    | Windows | `C:\Windows\System32\drivers\etc\hosts` |
+
+    On macOS and Linux you need `sudo` to edit the file:
+
+    ```bash
+    sudo sh -c 'echo "127.0.0.1 magento2.docker" >> /etc/hosts'
+    ```
+
+    After saving, flush your DNS cache. On macOS: `sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder`. On Linux (systemd): `sudo systemd-resolve --flush-caches`.
+
+    <Note>
+    If you passed a custom `--host` value to `build:compose`, use that hostname instead of `magento2.docker`.
+    </Note>
+  </Accordion>
+
+  <Accordion title="File changes not reflected in the browser">
+    In developer mode, file changes should appear immediately. If they do not:
+
+    1. **Check the sync engine** — Run `docker-compose ps` and verify that the sync service (Mutagen or docker-sync) is running and healthy.
+    2. **Mutagen** — Check the session status with `mutagen sync list`. If the session shows a conflict or error, pause and resume: `mutagen sync pause <name> && mutagen sync resume <name>`.
+    3. **docker-sync** — Run `docker-sync clean && docker-sync start` to rebuild the sync volume.
+    4. **Native sync** — If you are using the native sync engine and changes still do not appear, the opcode cache may be serving stale bytecode. Confirm that `opcache.validate_timestamps = 1` is set in `php.dev.ini` and restart the `fpm` container: `docker-compose restart fpm`.
+
+    <Warning>
+    Docker Sync is deprecated and will be removed in a future minor release. Migrate to Mutagen or the native sync engine.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Database connection errors">
+    If Magento cannot connect to the database, work through the following checks:
+
+    ```bash
+    # Confirm the db container is running
+    docker-compose ps db
+
+    # Check db container logs for startup errors
+    docker-compose logs db
+
+    # Test connectivity from the fpm container
+    docker-compose exec fpm bash -c "mysql -h db -u magento -pmagento magento -e 'SELECT 1'"
+    ```
+
+    Common causes:
+
+    - **Container still initialising** — MariaDB takes a few seconds to finish initialisation on first start. Wait and retry.
+    - **Wrong credentials** — The credentials in `app/etc/env.php` must match those set in the Docker environment. Rebuild the environment or manually update `env.php`.
+    - **Volume data corruption** — If the database volume was created by an older version and is incompatible, remove it and re-import: `docker-compose down -v && docker-compose up -d`, then re-run the Magento install.
+  </Accordion>
+
+  <Accordion title="Out of memory errors">
+    PHP fatal errors mentioning "Allowed memory size exhausted", or containers that are killed unexpectedly, point to Docker resource limits.
+
+    **Increase Docker memory** in Docker Desktop:
+
+    1. Open **Docker Desktop > Settings > Resources**.
+    2. Set **Memory** to at least 4 GB (6–8 GB recommended for Magento).
+    3. Click **Apply & Restart**.
+
+    You can also raise the PHP memory limit without rebuilding by creating an override file:
+
+    ```yaml
+    # docker-compose.override.yml
+    services:
+      fpm:
+        environment:
+          PHP_MEMORY_LIMIT: "2G"
+    ```
+
+    Then restart the `fpm` container:
+
+    ```bash
+    docker-compose restart fpm
+    ```
+  </Accordion>
+
+  <Accordion title="Permission errors on generated/ and var/ directories">
+    Errors such as `Permission denied` when writing to `generated/`, `var/`, or `pub/static/` are caused by a mismatch between the file owner inside the container and the mounted volume ownership.
+
+    Fix ownership inside the container:
+
+    ```bash
+    docker-compose exec fpm bash -c "find /var/www/magento/var /var/www/magento/generated /var/www/magento/pub -type d -exec chmod 775 {} \;"
+    docker-compose exec fpm bash -c "chown -R www-data:www-data /var/www/magento/var /var/www/magento/generated /var/www/magento/pub"
+    ```
+
+    If the issue recurs after restarting, ensure the host directories have permissive ownership before mounting:
+
+    ```bash
+    chmod -R 775 var/ generated/ pub/static/ pub/media/
+    ```
+
+    <Tip>
+    On macOS, volume mounts are handled through the VM and ownership issues are less common. On Linux, the UID of the host user and the container's `www-data` user must align. You can override the container user in `docker-compose.override.yml` using the `user` key.
+    </Tip>
+  </Accordion>
+</AccordionGroup>

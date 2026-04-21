@@ -1,0 +1,168 @@
+---
+title: 'Developer mode for Magento Cloud Docker local builds'
+description: 'How Magento Cloud Docker developer mode works, which sync engines are available, how to enable Xdebug and cron, and how to generate the Compose file.'
+keywords: ['magento cloud docker', 'developer mode', 'build:compose', 'sync engine', 'xdebug', 'cron', 'mutagen', 'docker-sync', 'native', 'manual-native']
+---
+
+Developer mode configures Magento Cloud Docker for active local development. Instead of baking application code into image layers or a static named volume, it mounts your working directory—or a continuously synchronized copy of it—into the running containers. Code edits on your host are visible inside the containers immediately, which lets you iterate without rebuilding images or rerunning the deploy hook for every change.
+
+## Generating the Compose file
+
+Pass `--mode=developer` to `build:compose` to write a developer-mode `docker-compose.yml`:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer
+```
+
+To choose a sync engine at the same time (default is `native`):
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --sync-engine=native
+```
+
+## How developer mode builds on production mode
+
+`DeveloperBuilder` does not implement the full service graph from scratch. It delegates to `ProductionBuilder` first and then overrides three things:
+
+1. **Volume layout** — replaces production code volumes with a single sync volume (or a direct bind mount for `native` and `manual-native`).
+2. **Service volumes** — updates every service that has a volume to point at the sync volume mounted at `/app`.
+3. **Runtime environment** — sets `MAGENTO_RUN_MODE=developer` and the `PHP_EXTENSIONS` variable on the `generic` service.
+
+This means all six required services from production mode (`generic`, `build`, `deploy`, `web`, `fpm`, `db`) are also present in developer mode.
+
+## Sync engines
+
+Developer mode supports four sync engines. Pass `--sync-engine` to choose one:
+
+| Engine | `--sync-engine` value | Default |
+|--------|----------------------|---------|
+| Native bind mount | `native` | Yes |
+| Mutagen | `mutagen` | — |
+| docker-sync | `docker-sync` | — |
+| Manual native volume | `manual-native` | — |
+
+<Warning>
+  `docker-sync` is deprecated and will be removed in the next minor release. Use `mutagen` or `native` for new projects.
+</Warning>
+
+### Choosing a sync engine
+
+| Engine | Best for | Extra tooling required | Live sync |
+|--------|----------|----------------------|-----------|
+| `native` | Linux hosts; simple setups | None | Yes (bind mount) |
+| `mutagen` | macOS and Windows hosts | Mutagen daemon | Yes |
+| `docker-sync` | Legacy macOS setups | docker-sync gem (Ruby) | Yes |
+| `manual-native` | CI/CD pipelines; no live sync needed | None | No |
+
+<Tip>
+  On macOS, `mutagen` delivers the best performance because it avoids the overhead of the macOS–Linux filesystem bridge. On Linux, `native` is equally fast and requires no additional tools.
+</Tip>
+
+### The `magento-sync` volume
+
+When the sync engine is `mutagen` or `docker-sync`, `DeveloperBuilder` creates a named Docker volume called `<project>-magento-sync` (the `VOLUME_MAGENTO_SYNC` constant). Every service container mounts this volume at `/app` with the `:nocopy` flag so that Docker does not pre-populate it from the image.
+
+- For `mutagen`, the volume is created as a regular Docker volume; Mutagen populates it from your host.
+- For `docker-sync`, the volume is created as `external: true`, meaning `docker-sync` must be running and must have created the volume before `docker-compose up` is called.
+
+For `native`, no `magento-sync` volume is created. Instead, the host directory is mounted directly at `/app:delegated`.
+
+For `manual-native`, a named volume `<project>-app` is used instead of a bind mount—no sync daemon is involved.
+
+## Developer mode workflow
+
+<Steps>
+  <Step title="Generate the Compose file">
+    Run `build:compose` with `--mode=developer` from your Magento project root:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode=developer --sync-engine=native
+    ```
+
+    Add optional flags for Xdebug or a cron container if needed:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose \
+      --mode=developer \
+      --sync-engine=native \
+      --with-xdebug \
+      --with-cron
+    ```
+  </Step>
+
+  <Step title="Start a sync daemon (Mutagen or docker-sync only)">
+    Skip this step when using `native` or `manual-native`.
+
+    **Mutagen:**
+
+    ```bash
+    bash dist/mutagen.sh
+    ```
+
+    Wait until `mutagen sync list` shows `Watching for changes` for all sessions before continuing.
+
+    **docker-sync:**
+
+    ```bash
+    docker-sync start
+    ```
+  </Step>
+
+  <Step title="Start the containers">
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+
+  <Step title="Run the build and deploy hooks">
+    ```bash
+    docker-compose run --rm build cloud-build
+    docker-compose run --rm deploy cloud-deploy
+    docker-compose run --rm deploy cloud-post-deploy
+    ```
+
+    <Note>
+      In developer mode you typically only need to rerun the deploy hook when changing environment variables or database schema. Code changes are reflected immediately via the sync volume.
+    </Note>
+  </Step>
+</Steps>
+
+## Xdebug
+
+Add the `--with-xdebug` flag to include a `fpm_xdebug` sidecar container:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --with-xdebug
+```
+
+The `fpm_xdebug` container runs alongside the regular `fpm` container and is configured for step debugging. Your IDE connects to port `9003` (Xdebug 3) on `magento2.docker`.
+
+<Note>
+  `--with-xdebug` is available in both developer and production mode, but it is most commonly used with developer mode where live code edits are the norm.
+</Note>
+
+## Cron container
+
+Add a dedicated cron container that reads job definitions from `.magento.app.yaml`:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --with-cron
+```
+
+Without `--with-cron`, Magento cron jobs are not scheduled inside the local environment. Add this flag when you are developing or testing features that depend on scheduled tasks.
+
+## Test container
+
+Add a dedicated test runner container for the Magento Functional Testing Framework (MFTF):
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --with-test
+```
+
+The test container includes MFTF utilities and sets the `MFTF_UTILS=1` environment variable.
+
+## Related pages
+
+- [Production mode](/modes/production) — use this mode for integration testing and staging validation.
+- [File sync engines](/configuration/file-sync) — detailed setup instructions for Mutagen and docker-sync.
+- [Services](/configuration/services) — full reference for all available CLI flags.

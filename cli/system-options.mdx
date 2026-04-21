@@ -1,0 +1,118 @@
+---
+title: "System Options Reference for ece-docker CLI"
+description: "Complete reference for ece-docker system and behavioral options: mode, sync engine, host, ports, TLS, cron, XDebug, environment variables, and more."
+---
+
+System options control how Magento Cloud Docker builds and runs your environment — covering deployment mode, file sync strategy, hostname and port configuration, container toggles, and environment variable injection. These flags are passed to the `build:compose` command alongside service options.
+
+## Mode and sync
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--mode` / `-m` | string (required) | `production` | Environment mode: `developer` or `production` |
+| `--sync-engine` | string | `native` (dev) / `mount` (prod) | File sync engine. Developer mode: `native`, `mutagen`, `docker-sync`, `manual-native`. Production mode: `native`, `mount` |
+| `--installation-type` | string | `composer` | Magento installation type: `composer` or `git` |
+| `--root-dir` | string | — | Override the Magento root directory inside the container |
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --sync-engine=mutagen
+```
+
+## Host and port configuration
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--host` | string | `magento2.docker` | Local hostname for the Magento storefront |
+| `--port` | string | `80` | HTTP port |
+| `--tls-port` | string | `443` | HTTPS/TLS port |
+| `--no-tls` | flag | — | Disable the TLS termination container |
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --host=mystore.docker --port=8080 --no-tls
+```
+
+<Note>
+  Add your chosen hostname to `/etc/hosts` pointing to `127.0.0.1` so your browser can resolve it.
+</Note>
+
+## Optional containers
+
+| Flag | Type | Description |
+|---|---|---|
+| `--with-cron` | flag | Add a dedicated cron container |
+| `--with-xdebug` | flag | Enable XDebug in the FPM container (developer mode only) |
+| `--with-selenium` | flag | Add Selenium with the latest image |
+| `--with-test` | flag | Add a container for running functional tests |
+| `--with-zookeeper` | flag | Add ZooKeeper (also enables the `zookeeper` PHP extension) |
+| `--no-varnish` | flag | Remove the Varnish container |
+| `--no-tmp-mounts` | flag | Remove the `/tmp` mounted volume |
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --with-cron --with-xdebug
+```
+
+## Database configuration
+
+| Flag | Type | Description |
+|---|---|---|
+| `--expose-db-port` | string | Expose the main database port on the host |
+| `--expose-db-quote-port` | string | Expose the quote database port on the host |
+| `--expose-db-sales-port` | string | Expose the sales database port on the host |
+| `--with-entrypoint` | flag | Mount a DB entrypoint init volume (runs SQL scripts on first start) |
+| `--with-mariadb-conf` | flag | Mount a MariaDB config volume from `.docker/mysql/mariadb.conf.d` |
+| `--db-increment-increment` | string | Set `auto_increment_increment` for the database |
+| `--db-increment-offset` | string | Set `auto_increment_offset` for the database |
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer --expose-db-port=3307 --with-entrypoint
+```
+
+## Nginx worker settings
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--nginx-worker-processes` | string | `1` | Number of Nginx worker processes |
+| `--nginx-worker-connections` | string | `1024` | Max simultaneous connections per worker |
+
+## MailHog ports
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--mailhog-smtp-port` | string | `1025` | MailHog SMTP listener port |
+| `--mailhog-http-port` | string | `8025` | MailHog web UI port |
+
+Access the MailHog UI at `http://magento2.docker:8025` (or your configured HTTP port value).
+
+## Environment variables
+
+| Flag | Type | Description |
+|---|---|---|
+| `--env-vars` | JSON string | Cloud environment variables as a JSON object |
+| `--es-env-var` | string (repeatable) | Environment variable for Elasticsearch in `KEY=VALUE` format |
+| `--os-env-var` | string (repeatable) | Environment variable for OpenSearch in `KEY=VALUE` format |
+
+```bash
+# Pass Cloud environment variables
+./vendor/bin/ece-docker build:compose \
+  --env-vars='{"MAGENTO_CLOUD_VARIABLES": {"UPDATE_URLS": "disabled"}}'
+
+# Pass multiple Elasticsearch environment variables
+./vendor/bin/ece-docker build:compose \
+  --es=7.11 \
+  --es-env-var ES_JAVA_OPTS="-Xms512m -Xmx512m" \
+  --es-env-var cluster.name=magento-cluster
+```
+
+## Custom registry
+
+| Flag | Type | Description |
+|---|---|---|
+| `--custom-registry` | string | Use a custom Docker image registry (e.g. a corporate mirror). Example: `registry.example.com` |
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=production --custom-registry=registry.example.com
+```
+
+<Tip>
+  Use `--custom-registry` in air-gapped or corporate environments where Docker Hub is not accessible. Your registry must mirror the `magento/magento-cloud-docker-*` images.
+</Tip>

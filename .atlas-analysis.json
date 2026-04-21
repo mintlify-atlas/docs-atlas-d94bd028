@@ -1,0 +1,102 @@
+{
+  "projectType": "infrastructure",
+  "projectName": "Magento Cloud Docker",
+  "projectDescription": "A CLI tool and Docker image suite for deploying and developing Magento Commerce in a local Cloud-simulated environment using Docker Compose.",
+  "theme": "aspen",
+  "primaryColor": "#fb130d",
+  "lightColor": "#fc8484",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/services",
+              "configuration/environment-variables",
+              "configuration/file-sync"
+            ]
+          },
+          {
+            "group": "Docker Images",
+            "pages": [
+              "images/overview",
+              "images/php",
+              "images/nginx",
+              "images/varnish",
+              "images/elasticsearch-opensearch"
+            ]
+          },
+          {
+            "group": "Deployment Modes",
+            "pages": [
+              "modes/production",
+              "modes/developer"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/xdebug",
+              "guides/custom-compose",
+              "guides/upgrading",
+              "guides/troubleshooting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "CLI Reference",
+        "groups": [
+          {
+            "group": "Commands",
+            "pages": [
+              "cli/overview",
+              "cli/build-compose",
+              "cli/build-custom-compose",
+              "cli/build-dist"
+            ]
+          },
+          {
+            "group": "Options Reference",
+            "pages": [
+              "cli/service-options",
+              "cli/system-options"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Generate Docker Compose configurations for Magento Cloud environments",
+    "Developer and Production deployment modes",
+    "Support for PHP 8.1–8.5 (CLI and FPM images)",
+    "Integrated services: Nginx, MySQL/MariaDB, Redis, Valkey, Elasticsearch, OpenSearch, Varnish, RabbitMQ, MailHog",
+    "File sync engines: native, mutagen, docker-sync",
+    "XDebug support for local development",
+    "Custom registry support for mirrored image sources",
+    "Custom Docker Compose configuration via JSON source"
+  ],
+  "publicApiSurface": [
+    "bin/ece-docker build:compose",
+    "bin/ece-docker build:custom:compose",
+    "bin/ece-docker build:dist",
+    "BuilderInterface::build(Config $config): Manager",
+    "DeveloperBuilder (sync engines: native, mutagen, docker-sync, manual-native)",
+    "ProductionBuilder (sync engines: native, mount)",
+    "ServiceInterface (php, nginx, mysql, redis, valkey, elasticsearch, opensearch, rabbitmq, varnish, mailhog, zookeeper, selenium, blackfire)",
+    "Config sources: BaseSource, CloudSource, CliSource, ConfigSource, CustomSource"
+  ]
+}

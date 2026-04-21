@@ -1,0 +1,77 @@
+---
+title: 'Magento Cloud Docker images overview'
+description: 'A reference guide to all Docker images shipped with Magento Cloud Docker, including Docker Hub paths, versioning conventions, and custom registry support.'
+keywords: ['magento cloud docker', 'docker images', 'custom registry', 'image tags', 'magento/magento-cloud-docker']
+---
+
+Magento Cloud Docker ships a set of purpose-built Docker images for every service in the Magento Commerce Cloud stack. Each image is published to Docker Hub under the `magento/magento-cloud-docker-*` namespace and is tagged with both the service version and the Magento Cloud Docker package version so that builds are fully reproducible.
+
+## Available images
+
+| Service | Docker Hub image | Default version |
+|---|---|---|
+| PHP CLI | `magento/magento-cloud-docker-php` | `<version>-cli-<build>` |
+| PHP-FPM | `magento/magento-cloud-docker-php` | `<version>-fpm-<build>` |
+| Nginx | `magento/magento-cloud-docker-nginx` | `1.24-<build>` |
+| Varnish | `magento/magento-cloud-docker-varnish` | `6.6-<build>` |
+| Elasticsearch | `magento/magento-cloud-docker-elasticsearch` | `7.10-<build>` |
+| OpenSearch | `magento/magento-cloud-docker-opensearch` | `<version>-<build>` |
+| MailHog | `magento/magento-cloud-docker-mailhog` | `1.0-<build>` |
+
+## Image tag format
+
+Every `magento/magento-cloud-docker-*` image uses a two-part tag that combines the service version with the Magento Cloud Docker package version:
+
+```
+<service-version>-<mcd-package-version>
+```
+
+For example, the PHP 8.3 FPM image for Magento Cloud Docker `1.4.2` is tagged:
+
+```
+magento/magento-cloud-docker-php:8.3-fpm-1.4.2
+```
+
+The PHP CLI equivalent is:
+
+```
+magento/magento-cloud-docker-php:8.3-cli-1.4.2
+```
+
+The build version suffix (`<mcd-package-version>`) is resolved automatically from the installed `magento/magento-cloud-docker` Composer package at the time `build:compose` runs. You do not need to specify it manually.
+
+## Using a custom registry
+
+If your team mirrors Docker images in a private registry, pass the `--custom-registry` flag to `build:compose`. The flag value is prepended to every `magento/magento-cloud-docker-*` image name in the generated `docker-compose.yml`.
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --custom-registry registry.example.com/myorg
+```
+
+With the flag above, the Nginx image resolves to:
+
+```
+registry.example.com/myorg/magento/magento-cloud-docker-nginx:1.24-<build>
+```
+
+<Note>
+  The `--custom-registry` flag only affects images from the `magento/magento-cloud-docker-*` namespace. Third-party images such as `mariadb`, `redis`, and `rabbitmq` are always pulled from Docker Hub unless you override them directly in a custom Compose file.
+</Note>
+
+## Image-specific pages
+
+<CardGroup cols={2}>
+  <Card title="PHP" icon="php" href="/images/php">
+    PHP CLI and PHP-FPM images for versions 8.1 through 8.5, with a full extension list and INI configuration details.
+  </Card>
+  <Card title="Nginx" icon="server" href="/images/nginx">
+    The Nginx 1.24 web server image, including worker tuning and the bundled virtual host configuration.
+  </Card>
+  <Card title="Varnish" icon="bolt" href="/images/varnish">
+    Varnish cache images for versions 6.0 through 7.1.1, with VCL configuration and disable options.
+  </Card>
+  <Card title="Elasticsearch and OpenSearch" icon="magnifying-glass" href="/images/elasticsearch-opensearch">
+    Search service images for Elasticsearch 7.10–7.11 and OpenSearch 1.1 through 3.0.
+  </Card>
+</CardGroup>

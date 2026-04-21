@@ -1,0 +1,130 @@
+---
+title: 'Elasticsearch and OpenSearch Docker Images'
+description: 'Reference for Elasticsearch and OpenSearch images in Magento Cloud Docker: available versions, enable/disable flags, and environment variable injection.'
+keywords: ['elasticsearch docker image', 'opensearch docker image', 'magento cloud docker search', 'es-env-var', 'os-env-var']
+---
+
+Magento Cloud Docker provides separate Docker images for Elasticsearch and OpenSearch, giving you a choice of search backend for your local environment. Both images are built from their respective official base images and come pre-installed with the `analysis-icu` and `analysis-phonetic` plugins, which Magento uses for language-aware search indexing. Only one search service is active in a given environment at a time.
+
+<Tabs>
+  <Tab title="Elasticsearch">
+    ## Available versions
+
+    | Version | Image tag | Base image |
+    |---|---|---|
+    | 6.5 | `magento/magento-cloud-docker-elasticsearch:6.5` | `elasticsearch:6.5.4` |
+    | 6.8 | `magento/magento-cloud-docker-elasticsearch:6.8` | `elasticsearch:6.8.15` |
+    | 7.5 | `magento/magento-cloud-docker-elasticsearch:7.5` | `elasticsearch:7.5.2` |
+    | 7.6 | `magento/magento-cloud-docker-elasticsearch:7.6` | `elasticsearch:7.6.2` |
+    | 7.7 | `magento/magento-cloud-docker-elasticsearch:7.7` | `elasticsearch:7.7.1` |
+    | 7.9 | `magento/magento-cloud-docker-elasticsearch:7.9` | `elasticsearch:7.9.3` |
+    | 7.10 | `magento/magento-cloud-docker-elasticsearch:7.10` | `elasticsearch:7.10.2` |
+    | 7.11 | `magento/magento-cloud-docker-elasticsearch:7.11` | `elasticsearch:7.11.2` |
+
+    ## Enabling Elasticsearch
+
+    Pass the `--es` flag with a version to `build:compose` to include Elasticsearch in the generated environment:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --es 7.11
+    ```
+
+    ## Disabling Elasticsearch
+
+    If your `.magento/services.yaml` defines an Elasticsearch service but you want to exclude it from the local environment, pass `--no-es`:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --no-es
+    ```
+
+    ## Setting environment variables
+
+    Use `--es-env-var` to inject environment variables into the Elasticsearch container. The flag accepts `KEY=VALUE` pairs and can be repeated for multiple variables:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose \
+      --es 7.11 \
+      --es-env-var ES_JAVA_OPTS="-Xms512m -Xmx512m" \
+      --es-env-var CLUSTER_NAME=magento
+    ```
+
+    <Note>
+      `--es-env-var` accepts an array of values. Each invocation of the flag appends to the list of environment variables written into the `docker-compose.yml` service definition.
+    </Note>
+
+    ## Image configuration
+
+    Both Elasticsearch images apply the following configuration at build time:
+
+    - `xpack.security.enabled: false` — disables X-Pack authentication so the container is accessible without credentials
+    - `discovery.type: single-node` — configures the node as a standalone single-node cluster
+    - Ports `9200` (HTTP API) and `9300` (inter-node transport) are exposed
+    - A health check script is bundled at `/docker-healthcheck.sh` and runs with up to three retries
+    - The log4j JndiLookup class is removed from the bundled `log4j-core` JAR to mitigate CVE-2021-44228
+  </Tab>
+  <Tab title="OpenSearch">
+    ## Available versions
+
+    | Version | Image tag | Base image |
+    |---|---|---|
+    | 1.1 | `magento/magento-cloud-docker-opensearch:1.1` | `opensearchproject/opensearch:1.1.0` |
+    | 1.2 | `magento/magento-cloud-docker-opensearch:1.2` | `opensearchproject/opensearch:1.2.0` |
+    | 1.3 | `magento/magento-cloud-docker-opensearch:1.3` | `opensearchproject/opensearch:1.3.0` |
+    | 2.3 | `magento/magento-cloud-docker-opensearch:2.3` | `opensearchproject/opensearch:2.3.0` |
+    | 2.4 | `magento/magento-cloud-docker-opensearch:2.4` | `opensearchproject/opensearch:2.4.0` |
+    | 2.5 | `magento/magento-cloud-docker-opensearch:2.5` | `opensearchproject/opensearch:2.5.0` |
+    | 2.12 | `magento/magento-cloud-docker-opensearch:2.12` | `opensearchproject/opensearch:2.12.0` |
+    | 3.0 | `magento/magento-cloud-docker-opensearch:3.0` | `opensearchproject/opensearch:3.0.0` |
+
+    ## Enabling OpenSearch
+
+    Pass the `--os` flag with a version to `build:compose` to include OpenSearch in the generated environment:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --os 2.12
+    ```
+
+    ## Disabling OpenSearch
+
+    To exclude OpenSearch from the local environment, pass `--no-os`:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --no-os
+    ```
+
+    ## Setting environment variables
+
+    Use `--os-env-var` to inject environment variables into the OpenSearch container. The flag accepts `KEY=VALUE` pairs and can be repeated for multiple variables:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose \
+      --os 2.12 \
+      --os-env-var OPENSEARCH_JAVA_OPTS="-Xms512m -Xmx512m" \
+      --os-env-var cluster.name=magento
+    ```
+
+    <Note>
+      `--os-env-var` accepts an array of values. Each invocation of the flag appends to the list of environment variables written into the `docker-compose.yml` service definition.
+    </Note>
+
+    ## Image configuration
+
+    All OpenSearch images apply the following configuration at build time:
+
+    - The `analysis-icu` and `analysis-phonetic` plugins are installed via `opensearch-plugin install -b`
+    - Ports `9200` (HTTP API) and `9300` (inter-node transport) are exposed
+    - A health check script is bundled at `/docker-healthcheck.sh` and runs with up to three retries
+    - Early versions (1.x) remove the log4j JndiLookup class from the bundled JAR to mitigate CVE-2021-44228
+  </Tab>
+</Tabs>
+
+## Choosing between Elasticsearch and OpenSearch
+
+Both services expose the same HTTP API on port `9200` and are compatible with Magento's search module. The main practical differences for local development are:
+
+- **Elasticsearch** requires X-Pack security to be disabled (done automatically in the image). It is the default search backend for Magento 2.4.3 and earlier.
+- **OpenSearch** is the recommended backend for Magento 2.4.4 and later. Adobe Commerce Cloud provisions OpenSearch by default on new environments.
+
+<Warning>
+  Do not include both `--es` and `--os` in the same `build:compose` command. Only one search service should be active at a time. If both flags are present, the resulting `docker-compose.yml` will contain conflicting service definitions.
+</Warning>

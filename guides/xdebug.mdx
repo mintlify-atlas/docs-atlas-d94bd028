@@ -1,0 +1,131 @@
+---
+title: "Debug Magento with Xdebug in Cloud Docker"
+description: "Enable Xdebug in Magento Cloud Docker developer mode, configure your IDE, and set environment variables to step-debug PHP code running inside containers."
+keywords: ["xdebug", "debugging", "cloud docker", "phpstorm", "vs code", "fpm_xdebug"]
+---
+
+Xdebug lets you set breakpoints and inspect variables in PHP code running inside your Cloud Docker containers. Because it relies on developer-mode services, you must generate your `docker-compose.yml` with the `--with-xdebug` flag and run the environment in developer mode before your IDE can connect.
+
+## How Xdebug is added
+
+Passing `--with-xdebug` to `build:compose` tells the generator to include a dedicated `fpm_xdebug` service in the resulting `docker-compose.yml`. This service is separate from the regular `fpm` container so that production-mode environments are never affected. The flag enables the `xdebug` config key internally:
+
+```php
+// src/Command/BuildCompose.php
+if ($this->input->getOption(self::OPTION_WITH_XDEBUG)) {
+    $repository->set([
+        self::SERVICES_XDEBUG . '.enabled' => true
+    ]);
+}
+```
+
+<Warning>
+Xdebug is only available in **developer mode**. Always pass `--mode developer` together with `--with-xdebug`. Attempting to use it in production mode has no effect.
+</Warning>
+
+## PHP development settings
+
+When running in developer mode the `php.dev.ini` file is loaded into the PHP container. It sets `opcache.validate_timestamps = 1`, which ensures PHP notices code changes on disk rather than serving stale opcode cache entries. This is essential for a responsive debugging experience.
+
+```ini
+; php.dev.ini – loaded automatically in developer mode
+opcache.validate_timestamps = 1
+```
+
+## Steps to enable Xdebug
+
+<Steps>
+  <Step title="Generate docker-compose.yml with Xdebug">
+    Run the `build:compose` command with both `--mode developer` and `--with-xdebug`. This regenerates `docker-compose.yml` and adds the `fpm_xdebug` service.
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode developer --with-xdebug
+    ```
+
+    <Note>
+    Every time you change CLI flags you must regenerate `docker-compose.yml` and restart your containers. The file is not updated automatically.
+    </Note>
+  </Step>
+
+  <Step title="Rebuild and restart the containers">
+    Bring the stack down, rebuild images to pick up the new configuration, then start again.
+
+    ```bash
+    docker-compose down
+    docker-compose up -d
+    ```
+  </Step>
+
+  <Step title="Verify the fpm_xdebug service is running">
+    Confirm that the `fpm_xdebug` container started successfully.
+
+    ```bash
+    docker-compose ps fpm_xdebug
+    ```
+
+    You should see the service listed with a `Up` state.
+  </Step>
+
+  <Step title="Configure your IDE">
+    Use the settings in the section below to point your IDE at the Xdebug port exposed by the `fpm_xdebug` container.
+  </Step>
+</Steps>
+
+## IDE configuration
+
+### VS Code
+
+Install the [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug) extension, then add a launch configuration to `.vscode/launch.json`:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Listen for Xdebug",
+      "type": "php",
+      "request": "launch",
+      "port": 9003,
+      "pathMappings": {
+        "/var/www/magento": "${workspaceFolder}"
+      }
+    }
+  ]
+}
+```
+
+`pathMappings` maps the container path to your local project root so that breakpoints resolve correctly.
+
+### PhpStorm
+
+1. Open **Settings > PHP > Debug** and set the **Xdebug port** to `9003`.
+2. Open **Settings > PHP > Servers** and add a server entry:
+   - **Host**: `magento2.docker`
+   - **Port**: `80`
+   - Enable **Use path mappings** and map the project root to `/var/www/magento`.
+3. Click the **Start Listening for PHP Debug Connections** button in the toolbar before you load a page.
+
+## The XDEBUG_CONFIG environment variable
+
+You can pass additional Xdebug settings to the `fpm_xdebug` service at runtime through the `XDEBUG_CONFIG` environment variable. Set it in a `docker-compose.override.yml` or export it in your shell before running `docker-compose up`.
+
+```yaml
+# docker-compose.override.yml
+services:
+  fpm_xdebug:
+    environment:
+      XDEBUG_CONFIG: "client_host=host.docker.internal client_port=9003 log_level=0"
+```
+
+Common keys you may want to set:
+
+| Key | Purpose |
+|---|---|
+| `client_host` | IP or hostname of the machine running your IDE. Use `host.docker.internal` on macOS and Windows. |
+| `client_port` | Port your IDE listens on (default `9003`). |
+| `idekey` | Session key used to identify the debug session. |
+| `log_level` | Verbosity of the Xdebug log (0 = off, 7 = maximum). |
+
+<Tip>
+On Linux, `host.docker.internal` may not resolve automatically. Check your Docker version; recent releases add it automatically. If it does not resolve, use the host's IP address on the `docker0` bridge interface (typically `172.17.0.1`).
+</Tip>

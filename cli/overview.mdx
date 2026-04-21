@@ -1,0 +1,82 @@
+---
+title: 'ece-docker CLI Command Overview'
+description: 'Complete reference for every command available in the ece-docker CLI, with links to detailed documentation for each command and its options.'
+keywords: ['ece-docker', 'CLI', 'build:compose', 'build:custom:compose', 'image:generate', 'magento cloud docker commands']
+---
+
+The `ece-docker` CLI is the primary interface for Magento Cloud Docker. You invoke it through Composer's vendor binary at `./vendor/bin/ece-docker`. Every command generates or manipulates Docker configuration for your local Magento environment.
+
+## Available commands
+
+| Command | Description |
+|---------|-------------|
+| `build:compose` | Generates a `docker-compose.yml` for your project, reading options from `.magento.app.yaml`, `.magento/services.yaml`, and any CLI flags you supply. |
+| `build:custom:compose` | Generates a `docker-compose.yml` from a JSON string you pass directly on the command line, bypassing the Cloud YAML files entirely. |
+| `build:dist` | Regenerates the `.docker/` distribution config files (`config.php.dist`, `config.env`) from your Cloud YAML sources without rebuilding the full Compose file. |
+| `image:generate:php` | Regenerates the PHP Dockerfile templates for all supported PHP versions (`8.0`–`8.5`). Used by maintainers to update image sources. |
+| `image:generate:es` | Regenerates the Elasticsearch Dockerfile templates for all supported versions. |
+| `image:generate:os` | Regenerates the OpenSearch Dockerfile templates for all supported versions. |
+
+## Getting help
+
+To list all available commands:
+
+```bash
+./vendor/bin/ece-docker --help
+```
+
+To see the full option list for a specific command:
+
+```bash
+./vendor/bin/ece-docker <command> --help
+```
+
+For example:
+
+```bash
+./vendor/bin/ece-docker build:compose --help
+```
+
+## Quick usage examples
+
+Generate a Docker Compose file in developer mode:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=developer
+```
+
+Generate a Docker Compose file in production mode with a specific PHP and Redis version:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=production --php=8.3 --redis=7.2
+```
+
+Generate a Docker Compose file from a JSON configuration string:
+
+```bash
+./vendor/bin/ece-docker build:custom:compose '{"system":{"mode":"developer"}}'
+```
+
+<Note>
+  The `image:generate:*` commands are intended for maintainers of the `magento/magento-cloud-docker` package. You do not need to run them when setting up a local development environment.
+</Note>
+
+## Command reference
+
+<CardGroup cols={2}>
+  <Card title="build:compose" icon="file-code" href="/cli/build-compose">
+    Generate a `docker-compose.yml` from your Cloud YAML files and CLI flags
+  </Card>
+  <Card title="build:custom:compose" icon="brackets-curly" href="/cli/build-custom-compose">
+    Generate a `docker-compose.yml` from a JSON configuration string
+  </Card>
+  <Card title="build:dist" icon="folder-open" href="/cli/build-dist">
+    Understand the `dist/` directory files copied to your project root
+  </Card>
+  <Card title="Service options" icon="sliders" href="/cli/service-options">
+    All flags that control which services are included and their versions
+  </Card>
+  <Card title="System options" icon="gear" href="/cli/system-options">
+    Flags for mode, sync engine, host, ports, and other system settings
+  </Card>
+</CardGroup>

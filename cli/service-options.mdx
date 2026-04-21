@@ -1,0 +1,167 @@
+---
+title: 'Service Options Reference for ece-docker CLI'
+description: 'Complete reference table for every service flag accepted by ece-docker build:compose, covering versions, images, and disable switches.'
+keywords: ['ece-docker service options', 'CLI flags', 'PHP version', 'MariaDB', 'Redis', 'Elasticsearch', 'OpenSearch', 'Selenium', 'Zookeeper']
+---
+
+Service options are flags you pass to `./vendor/bin/ece-docker build:compose` to control which services appear in the generated `docker-compose.yml` and at which versions. These flags are processed by `CliSource` and applied on top of any values read from `.magento.app.yaml` and `.magento/services.yaml`, so a CLI flag always takes precedence over the YAML configuration.
+
+Services fall into two groups: those that are **enabled by default** and those that are **opt-in**. Default services appear in every generated file unless you explicitly disable them. Opt-in services are added only when you pass the appropriate flag or when they are declared in your `.magento/services.yaml`.
+
+## PHP
+
+PHP is always enabled. The version is normally read from the `type` field in `.magento.app.yaml`. Use `--php` to override that value or to supply a version when the YAML files are absent.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--php` | string | from `.magento.app.yaml` | PHP version. Enables the PHP service and sets the version. Example: `--php=8.3` |
+| `--with-xdebug` | flag | disabled | Adds the `fpm_xdebug` sidecar container. |
+
+Supported PHP versions: `8.0`, `8.1`, `8.2`, `8.3`, `8.4`, `8.5`.
+
+## Nginx
+
+Nginx is **enabled by default**.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--nginx` | string | from config | Nginx version. Example: `--nginx=1.24` |
+
+## Database
+
+MariaDB is **enabled by default**. Adobe Commerce supports separate database containers for the quote and sales tables.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--db` | string | from config | MariaDB version for the main database. Example: `--db=10.6` |
+| `--db-image` | string | — | Fully qualified Docker image to use instead of the default `mariadb` image. |
+| `--no-db` | flag | — | Removes the main database container. |
+| `--expose-db-port` | string | — | Exposes the main database on the specified host port. |
+| `--expose-db-quote-port` | string | — | Exposes the quote database on the specified host port. |
+| `--expose-db-sales-port` | string | — | Exposes the sales database on the specified host port. |
+| `--db-increment-increment` | string | — | Sets the `auto_increment_increment` database system variable. |
+| `--db-increment-offset` | string | — | Sets the `auto_increment_offset` database system variable. |
+| `--with-entrypoint` | flag | — | Mounts `.docker/mysql/docker-entrypoint-initdb.d` in the DB container for initialization scripts. |
+| `--with-mariadb-conf` | flag | — | Mounts `.docker/mysql/mariadb.conf.d` in the DB container for custom MariaDB configuration. |
+
+<Tip>
+  Use `--expose-db-port` to connect a local database GUI client such as TablePlus or MySQL Workbench directly to the containerized database.
+</Tip>
+
+## Redis
+
+Redis is **opt-in** unless declared in `.magento/services.yaml`.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--redis` | string | — | Redis version. Enables the Redis service. Example: `--redis=7.2` |
+| `--no-redis` | flag | — | Disables Redis even if it is declared in `.magento/services.yaml`. |
+
+## Valkey
+
+Valkey is a Redis-compatible cache backend and is **opt-in**. In `.magento/services.yaml`, the relationship name can be `cache` or `valkey`.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--valkey` | string | — | Valkey version. Enables the Valkey service. Example: `--valkey=8.0` |
+
+## Elasticsearch
+
+Elasticsearch is **opt-in** unless declared in `.magento/services.yaml`. Only one search engine—Elasticsearch or OpenSearch—can be active at a time.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--es` | string | — | Elasticsearch version. Enables Elasticsearch. Example: `--es=8.11` |
+| `--no-es` | flag | — | Disables Elasticsearch even if it is declared in `.magento/services.yaml`. |
+
+## OpenSearch
+
+OpenSearch is **opt-in** unless declared in `.magento/services.yaml`. In `.magento/services.yaml`, the relationship name can be `opensearch` or `os`.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--os` | string | — | OpenSearch version. Enables OpenSearch. Example: `--os=2.12` |
+| `--no-os` | flag | — | Disables OpenSearch even if it is declared in `.magento/services.yaml`. |
+
+## RabbitMQ
+
+RabbitMQ is **opt-in** unless declared in `.magento/services.yaml`.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--rmq` | string | — | RabbitMQ version. Enables the RabbitMQ message broker. Example: `--rmq=3.12` |
+
+## ActiveMQ Artemis
+
+ActiveMQ Artemis is **opt-in**. In `.magento/services.yaml`, the relationship name can be `activemq`, `artemis`, or `activemq-artemis`.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--activemq-artemis` | string | — | ActiveMQ Artemis version. Enables the ActiveMQ Artemis broker. Example: `--activemq-artemis=2.31` |
+
+## Node.js
+
+Node.js is **opt-in**.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--node` | string | — | Node.js version. Enables a Node.js container. Example: `--node=20` |
+
+## Selenium
+
+Selenium is **opt-in** and is used for end-to-end testing with the Magento Functional Testing Framework (MFTF). Passing either `--selenium-version` or `--selenium-image` automatically enables the Selenium container.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--with-selenium` | flag | — | Adds a Selenium container using the latest default image. |
+| `--selenium-version` | string | — | Enables Selenium at a specific version. |
+| `--selenium-image` | string | — | Enables Selenium using a custom Docker image. |
+| `--with-test` | flag | — | Adds a dedicated test runner container for MFTF. |
+
+## Zookeeper
+
+Zookeeper is **opt-in**. Passing any Zookeeper flag also enables the `zookeeper` PHP extension automatically.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--with-zookeeper` | flag | — | Adds a Zookeeper container and enables the `zookeeper` PHP extension. |
+| `--zookeeper-version` | string | — | Enables Zookeeper at a specific version. |
+| `--zookeeper-image` | string | — | Enables Zookeeper using a custom Docker image. |
+
+## MailHog
+
+MailHog is **enabled by default** to capture outgoing email during local development.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--no-mailhog` | flag | — | Removes the MailHog container. |
+
+## Varnish
+
+Varnish is **enabled by default** in both production and developer mode.
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--no-varnish` | flag | — | Removes the Varnish reverse proxy container. |
+
+## Default state summary
+
+| Service | Default state |
+|---------|--------------|
+| PHP (FPM + CLI) | Enabled |
+| Nginx | Enabled |
+| MariaDB | Enabled |
+| TLS termination | Enabled |
+| Varnish | Enabled |
+| MailHog | Enabled |
+| Redis | Opt-in |
+| Valkey | Opt-in |
+| Elasticsearch | Opt-in |
+| OpenSearch | Opt-in |
+| RabbitMQ | Opt-in |
+| ActiveMQ Artemis | Opt-in |
+| Node.js | Opt-in |
+| Selenium | Opt-in |
+| Zookeeper | Opt-in |
+| Cron container | Opt-in (`--with-cron`) |
+| Xdebug | Opt-in (`--with-xdebug`) |

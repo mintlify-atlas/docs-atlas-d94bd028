@@ -1,97 +1,90 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Magento Cloud Docker: Local Cloud Dev Environment"
+description: "Develop, test, and deploy Magento Commerce locally using Docker Compose. Simulate Adobe Commerce Cloud environments on your workstation."
 ---
 
-## Setting up
+Magento Cloud Docker lets you replicate your Adobe Commerce Cloud environment on your local workstation using Docker Compose. Generate production-ready or developer-mode Docker configurations with a single CLI command, spin up all required services, and iterate on your Magento store without touching a live Cloud instance.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install the `ece-docker` CLI tool via Composer and set up your local environment
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Generate your first Docker Compose configuration and launch Magento locally in minutes
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Configuration" icon="sliders" href="/configuration/overview">
+    Configure services, environment variables, and file sync for your Docker environment
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="CLI Reference" icon="terminal" href="/cli/overview">
+    Complete reference for the `ece-docker` CLI commands and all available options
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What is Magento Cloud Docker?
 
-Everything you need to create world-class documentation.
+Magento Cloud Docker is part of the Magento Cloud Suite — a set of packages designed to deploy and manage Magento Commerce on the Adobe Commerce Cloud platform. The Docker package specifically enables local development by generating Docker Compose configurations that mirror your Cloud topology.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={3}>
+  <Card title="Developer mode" icon="code" href="/modes/developer">
+    Fast file sync with native, Mutagen, or docker-sync engines for active development
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Production mode" icon="server" href="/modes/production">
+    Full-fidelity Cloud simulation with mount-based volume configuration
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Docker images" icon="layer-group" href="/images/overview">
+    Pre-built PHP, Nginx, Varnish, Elasticsearch, and more
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+</CardGroup>
 
-## Need inspiration?
+## Getting started
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Install via Composer">
+    Add `magento/magento-cloud-docker` to your Magento project as a dev dependency.
+
+    ```bash
+    composer require --dev magento/magento-cloud-docker
+    ```
+  </Step>
+  <Step title="Generate your Docker configuration">
+    Run the `build:compose` command to generate a `docker-compose.yml` tailored to your project.
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode=developer
+    ```
+  </Step>
+  <Step title="Start your environment">
+    Bring up all containers with Docker Compose.
+
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+  <Step title="Deploy Magento">
+    Run the Magento deploy scripts inside your containers to install and configure the store.
+
+    ```bash
+    docker-compose run --rm deploy magento-command setup:install
+    ```
+  </Step>
+</Steps>
+
+## Key services
+
+Magento Cloud Docker supports all the services you need for a complete Magento environment:
+
+| Service | Supported versions |
+|---|---|
+| PHP | 8.1, 8.2, 8.3, 8.4, 8.5 |
+| Nginx | 1.24 |
+| MySQL / MariaDB | Configurable via `--db` flag |
+| Redis | Configurable via `--redis` flag |
+| Elasticsearch | 7.10, 7.11+ |
+| OpenSearch | Configurable via `--os` flag |
+| Varnish | 6.0, 6.2, 6.5, 6.6, 7.0, 7.1 |
+| RabbitMQ | Configurable via `--rmq` flag |
+| MailHog | Built-in for local email testing |
+
+<Note>
+  Magento Cloud Docker is not an official support channel. For project-specific help with Adobe Commerce Cloud, use the [Magento Support Portal](https://support.magento.com).
+</Note>

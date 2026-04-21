@@ -1,0 +1,301 @@
+---
+title: 'File sync engines for Magento Cloud Docker dev mode'
+description: 'Compare native bind mounts, Mutagen, docker-sync, and manual-native sync for Magento Cloud Docker developer mode and set up the one that fits your OS.'
+keywords: ['magento cloud docker', 'file sync', 'mutagen', 'docker-sync', 'native', 'manual-native', 'developer mode', 'performance']
+---
+
+Magento Cloud Docker supports four file synchronization strategies for developer mode, each making a different trade-off between setup complexity, performance, and OS compatibility. Sync engines only apply when building with `--mode developer`; production mode always uses image-baked code or a direct bind mount.
+
+To select a sync engine, pass the `--sync-engine` flag to `build:compose`:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode developer --sync-engine mutagen
+```
+
+The available engines are defined in `DeveloperBuilder::SYNC_ENGINES_LIST`:
+
+- `native` (default)
+- `mutagen`
+- `docker-sync`
+- `manual-native`
+
+<Note>
+  `docker-sync` is deprecated and will be removed in the next minor release. Use `mutagen` or `native` for new projects.
+</Note>
+
+## How sync engines work
+
+In developer mode, the application source code lives on your host machine so you can edit it with your local IDE. The sync engine is responsible for keeping those changes reflected inside the running containers quickly enough to support a normal development workflow.
+
+The `DeveloperBuilder` creates a named volume called `<project>-magento-sync` and mounts it into every service container at `/app`. The sync engine populates and maintains that volume from your host filesystem.
+
+---
+
+## Sync engine reference
+
+<Tabs>
+  <Tab title="native">
+
+**Native** is the default sync engine for developer mode. It uses a Docker bind mount—your local project directory is mounted directly into the containers at `/app` with the `:delegated` flag.
+
+### How it works
+
+When `native` is selected, `DeveloperBuilder` resolves the Magento volume using `VolumeResolver::getMagentoVolume` and mounts it as:
+
+```text
+<host-path>:/app:delegated
+```
+
+The `:delegated` flag tells Docker that the host filesystem is authoritative for writes, allowing Docker Desktop to batch container-initiated reads for better throughput.
+
+### Performance considerations
+
+On **macOS** and **Windows** with Docker Desktop, native bind mounts are significantly slower than on Linux because file system calls cross a virtualization boundary. Projects with a large `vendor/` directory (typical for Magento) may experience slow page loads of 10–30 seconds per request.
+
+On **Linux**, native bind mounts run at near-native disk speed and are the recommended option.
+
+### When to use it
+
+- Linux hosts, or Docker environments that run inside a Linux VM without a macOS/Windows file system bridge.
+- Small projects where performance is acceptable.
+- Environments where you cannot install additional tools.
+
+```bash
+./vendor/bin/ece-docker build:compose --mode developer --sync-engine native
+# native is the default; you can also omit --sync-engine entirely
+```
+
+  </Tab>
+  <Tab title="mutagen">
+
+**Mutagen** provides bidirectional, high-performance file synchronization between your host and the containers. It runs as a background daemon outside Docker and pushes changes into the container volume at near-native speed, even on macOS and Windows.
+
+### How it works
+
+With `mutagen`, `DeveloperBuilder` creates a named Docker volume `<project>-magento-sync` (not external) and mounts it as:
+
+```text
+<project>-magento-sync:/app:nocopy
+```
+
+Mutagen then continuously synchronizes your host directory into that volume, ignoring large binary files and directories that don't need syncing.
+
+### Installation
+
+Install the Mutagen CLI before running the containers:
+
+```bash
+# macOS
+brew install mutagen-io/mutagen/mutagen
+
+# Linux
+# Download the latest release from https://mutagen.io
+```
+
+### Starting sync sessions
+
+The `dist/mutagen.sh` script in the repository creates two sync sessions: one for the application root (excluding `vendor/`) and one specifically for `vendor/`. This separation allows the large `vendor/` directory to sync independently.
+
+```bash
+# dist/mutagen.sh
+#!/bin/bash
+mutagen sync terminate --label-selector=magento-docker
+mutagen sync terminate --label-selector=magento-docker-vendor
+
+mutagen sync create \
+       --label=magento-docker \
+       --sync-mode=two-way-resolved \
+       --default-file-mode=0644 \
+       --default-directory-mode=0755 \
+       --ignore=/.idea \
+       --ignore=/.magento \
+       --ignore=/.docker \
+       --ignore=/.github \
+       --ignore=/vendor \
+       --ignore=*.sql \
+       --ignore=*.gz \
+       --ignore=*.zip \
+       --ignore=*.bz2 \
+       --ignore-vcs \
+       --symlink-mode=posix-raw \
+       ./ docker://$(docker-compose ps -q fpm|awk '{print $1}')/app
+
+mutagen sync create \
+       --label=magento-docker-vendor \
+       --sync-mode=two-way-resolved \
+       --default-file-mode=0644 \
+       --default-directory-mode=0755 \
+       --symlink-mode=posix-raw \
+       ./vendor docker://$(docker-compose ps -q fpm|awk '{print $1}')/app/vendor
+```
+
+### Full setup
+
+<Steps>
+  <Step title="Build the Docker Compose configuration">
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode developer --sync-engine mutagen
+    ```
+  </Step>
+  <Step title="Start the containers">
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+  <Step title="Start Mutagen sync sessions">
+    ```bash
+    bash dist/mutagen.sh
+    ```
+  </Step>
+  <Step title="Wait for the initial sync to complete">
+    ```bash
+    mutagen sync list
+    ```
+    Wait until the status shows `Watching for changes` for both sessions before running the Magento installer.
+  </Step>
+</Steps>
+
+### When to use it
+
+Use Mutagen on macOS or Windows hosts where native bind mount performance is unacceptable, or for large Magento projects with many files in `vendor/` and `generated/`.
+
+</Tab>
+  <Tab title="docker-sync">
+
+<Warning>
+  `docker-sync` is deprecated and will be removed in the next minor release of Magento Cloud Docker. Use `mutagen` instead for new projects.
+</Warning>
+
+**docker-sync** uses the `docker-sync` Ruby gem to keep a named external volume synchronized with your host directory. It is an older alternative to Mutagen and requires the `magento-sync` volume to be created externally before starting the containers.
+
+### How it works
+
+With `docker-sync`, `DeveloperBuilder` creates the `<project>-magento-sync` volume as `external: true` and mounts it as:
+
+```text
+<project>-magento-sync:/app:nocopy
+```
+
+The external volume must be managed by `docker-sync` running in a separate process.
+
+### Installation
+
+```bash
+gem install docker-sync
+```
+
+### Configuration
+
+The `dist/docker-sync.yml` file configures the sync:
+
+```yaml
+# dist/docker-sync.yml
+version: 2
+syncs:
+  magento-sync:
+    src: './'
+    sync_excludes:
+      - '.git'
+      - '.idea'
+      - '.magento'
+      - '.docker'
+      - '.github'
+      - '*.sql'
+      - '*.gz'
+      - '*.zip'
+      - '*.bz2'
+    sync_userid: '1000'
+    sync_groupid: '1000'
+```
+
+### Full setup
+
+<Steps>
+  <Step title="Build the Docker Compose configuration">
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode developer --sync-engine docker-sync
+    ```
+  </Step>
+  <Step title="Copy the sync configuration">
+    ```bash
+    cp dist/docker-sync.yml docker-sync.yml
+    ```
+  </Step>
+  <Step title="Start docker-sync">
+    ```bash
+    docker-sync start
+    ```
+  </Step>
+  <Step title="Start the containers">
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+</Steps>
+
+  </Tab>
+  <Tab title="manual-native">
+
+**Manual-native** uses a named Docker volume (not a direct bind mount) that you populate and manage yourself. No background sync process is started automatically.
+
+### How it works
+
+With `manual-native`, `DeveloperBuilder` creates a named volume for the application root and mounts it as a plain named volume (without `:delegated`):
+
+```text
+<project>-app:/app
+```
+
+Because Docker manages the volume lifecycle, reads and writes inside the container are fast on all platforms. The trade-off is that you must copy files into the volume manually after changes.
+
+### When to use it
+
+- CI/CD pipelines where you need the performance of a named volume but don't need live sync.
+- Environments where you copy the application into the container as part of a build step.
+- Testing scenarios where you want a clean volume that isn't affected by host file system state.
+
+```bash
+./vendor/bin/ece-docker build:compose --mode developer --sync-engine manual-native
+```
+
+To copy local files into the running container after changes:
+
+```bash
+docker cp . $(docker-compose ps -q fpm):/app
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## Choosing a sync engine
+
+| Engine | Platform | Performance | Extra tooling |
+|--------|----------|-------------|---------------|
+| `native` | Linux (best), macOS/Windows (slow) | High on Linux, low on macOS/Windows | None |
+| `mutagen` | macOS, Windows, Linux | High on all platforms | Mutagen daemon |
+| `docker-sync` | macOS (deprecated) | Medium | docker-sync gem (Ruby) |
+| `manual-native` | All | High (no live sync) | None |
+
+<Tip>
+  On macOS, `mutagen` is the recommended choice. On Linux, `native` is the fastest option with no additional setup required.
+</Tip>
+
+## Files excluded from sync
+
+Both `mutagen.sh` and `docker-sync.yml` exclude the same set of paths from synchronization to avoid syncing large binary files or IDE-specific directories:
+
+```text
+.git
+.idea
+.magento
+.docker
+.github
+*.sql
+*.gz
+*.zip
+*.bz2
+```
+
+Mutagen additionally excludes `/vendor` from the main sync session and handles it in a separate dedicated session to improve parallelism.

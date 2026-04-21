@@ -1,0 +1,163 @@
+---
+title: "Build Custom Docker Compose Configurations"
+description: "Use the build:custom:compose command or a docker-compose.override.yml to tailor service combinations for CI pipelines and non-standard environments."
+keywords: ["custom compose", "build:custom:compose", "docker-compose override", "CI", "cloud docker"]
+---
+
+The standard `build:compose` command reads configuration from your `.magento.app.yaml` and `.magento/services.yaml` files. When you need a configuration that diverges from those sources—for example, a CI pipeline that omits Varnish and uses a specific database image—you can use the `build:custom:compose` command instead. It accepts a JSON string describing the full configuration, giving you complete control without editing project files.
+
+## The build:custom:compose command
+
+`build:custom:compose` takes a single required argument: a JSON-encoded string that represents the configuration source. The command parses this string and feeds it through the same build pipeline as `build:compose`, producing a `docker-compose.yml` file.
+
+```bash
+./vendor/bin/ece-docker build:custom:compose '<json>'
+```
+
+If the JSON cannot be parsed, the command throws a `ConfigurationMismatchException` and exits with a non-zero code—useful for catching misconfigured pipelines early.
+
+### JSON format
+
+The JSON object mirrors the internal config keys. Below is an annotated example for a developer-mode stack commonly used in CI:
+
+```json
+{
+  "system": {
+    "mode": "developer"
+  },
+  "php": {
+    "version": "8.2"
+  },
+  "services": {
+    "nginx": { "version": "1.24", "enabled": true },
+    "db":    { "version": "10.6", "enabled": true },
+    "redis": { "version": "7.2",  "enabled": true },
+    "es":    { "enabled": false },
+    "varnish": { "enabled": false },
+    "mailhog": { "enabled": false }
+  }
+}
+```
+
+<Note>
+Omitting a service key uses the default from `BaseSource`. Explicitly setting `"enabled": false` removes the service from the generated file.
+</Note>
+
+## Use cases
+
+<AccordionGroup>
+  <Accordion title="CI pipeline with a minimal service set">
+    CI environments benefit from starting only the services the test suite needs. Disabling Varnish, Elasticsearch, and MailHog reduces startup time and memory usage significantly.
+
+    ```bash
+    ./vendor/bin/ece-docker build:custom:compose '{
+      "system": { "mode": "developer" },
+      "php": { "version": "8.2" },
+      "services": {
+        "nginx":   { "version": "1.24", "enabled": true },
+        "db":      { "version": "10.6", "enabled": true },
+        "redis":   { "version": "7.2",  "enabled": true },
+        "es":      { "enabled": false },
+        "varnish": { "enabled": false },
+        "mailhog": { "enabled": false }
+      }
+    }'
+    ```
+  </Accordion>
+
+  <Accordion title="Custom database image">
+    When your production database uses a specific vendor image, you can mirror that in the local environment using the `db-image` key alongside the standard `db` block.
+
+    ```json
+    {
+      "system": { "mode": "production" },
+      "php": { "version": "8.2" },
+      "services": {
+        "db": {
+          "version": "10.11",
+          "enabled": true,
+          "image": "percona:10.11"
+        }
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="OpenSearch instead of Elasticsearch">
+    Switch the search engine to OpenSearch by disabling `es` and enabling `os`.
+
+    ```json
+    {
+      "system": { "mode": "developer" },
+      "php": { "version": "8.2" },
+      "services": {
+        "es": { "enabled": false },
+        "os": { "version": "2.12", "enabled": true }
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Workflow
+
+<Steps>
+  <Step title="Draft your JSON configuration">
+    Decide which services you need, their versions, and whether to use developer or production mode. Paste the JSON into a variable or file for readability.
+
+    ```bash
+    CONFIG='{
+      "system": { "mode": "developer" },
+      "php": { "version": "8.2" },
+      "services": {
+        "nginx": { "version": "1.24", "enabled": true },
+        "db":    { "version": "10.6",  "enabled": true },
+        "redis": { "version": "7.2",   "enabled": true },
+        "es":    { "enabled": false },
+        "varnish": { "enabled": false }
+      }
+    }'
+    ```
+  </Step>
+
+  <Step title="Generate docker-compose.yml">
+    Pass the JSON string to `build:custom:compose`.
+
+    ```bash
+    ./vendor/bin/ece-docker build:custom:compose "$CONFIG"
+    ```
+
+    A `docker-compose.yml` is written to the project root.
+  </Step>
+
+  <Step title="Start the containers">
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+</Steps>
+
+## Extending with docker-compose.override.yml
+
+For local tweaks that you do not want to bake into the JSON source—such as mounting a custom `php.ini` or exposing an extra port—use a `docker-compose.override.yml` file. Docker Compose merges it with `docker-compose.yml` automatically at startup.
+
+```yaml
+# docker-compose.override.yml
+services:
+  fpm:
+    volumes:
+      - ./php.custom.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+    ports:
+      - "9000:9000"
+  db:
+    ports:
+      - "3307:3306"
+```
+
+<Tip>
+Keep `docker-compose.override.yml` out of version control (add it to `.gitignore`) when it contains developer-specific settings that should not be shared across the team.
+</Tip>
+
+<Warning>
+Do not edit `docker-compose.yml` by hand. Any manual changes are overwritten the next time you run `build:compose` or `build:custom:compose`.
+</Warning>

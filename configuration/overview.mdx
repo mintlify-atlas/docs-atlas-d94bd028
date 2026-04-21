@@ -1,0 +1,137 @@
+---
+title: 'Magento Cloud Docker configuration source overview'
+description: 'Learn how Magento Cloud Docker builds its configuration from layered sources, including Cloud YAML files, a local docker config file, and CLI flags.'
+keywords: ['magento cloud docker', 'configuration', 'sources', 'CLI', 'magento.env.yaml', 'magento.app.yaml']
+---
+
+Magento Cloud Docker assembles its Docker Compose configuration from multiple layered sources, each applied in priority order so that more-specific settings always override more-general ones. Understanding this pipeline lets you control every aspect of the generated `docker-compose.yml`—from which services are included to how files are synchronized between your host and the containers.
+
+## How configuration sources are layered
+
+When you run `./vendor/bin/ece-docker build:compose`, the tool reads five configuration sources in sequence and merges them using `array_replace_recursive`. A value defined in a later source always wins over the same value in an earlier source.
+
+```mermaid
+flowchart LR
+    A[BaseSource] --> B[CloudBaseSource]
+    B --> C[CloudSource]
+    C --> D[ConfigSource]
+    D --> E[CliSource]
+    E --> F[docker-compose.yml]
+```
+
+<AccordionGroup>
+  <Accordion title="1. BaseSource — lowest priority">
+    `BaseSource` establishes the absolute defaults for every run. It sets the deployment mode to `production`, disables cron, and applies default networking values such as host `magento2.docker`, port `80`, TLS port `443`, MailHog ports `1025`/`8025`, and Nginx worker settings. It also reads `.docker/config.php` to seed the `variables` map used later for container environment variables.
+  </Accordion>
+
+  <Accordion title="2. CloudBaseSource — service defaults">
+    `CloudBaseSource` defines which services are enabled by default before any project-specific YAML is read. Nginx, TLS, and Varnish are enabled; Selenium and Zookeeper are disabled. This source also seeds a set of PHP environment variables—`PHP_MEMORY_LIMIT`, `UPLOAD_MAX_FILESIZE`, `MAGENTO_ROOT`, `PHP_IDE_CONFIG`, and `XDEBUG_CONFIG`—that match the values Magento Commerce Cloud injects at runtime.
+  </Accordion>
+
+  <Accordion title="3. CloudSource — reads .magento.app.yaml and .magento/services.yaml">
+    `CloudSource` parses your project's `.magento.app.yaml` and `.magento/services.yaml` files. It extracts the PHP version from the `type` field, maps relationship names to service types (for example `db`, `database`, or `mysql` all resolve to the MariaDB service), and reads PHP extension lists, cron job definitions, mounts, hooks, and Blackfire configuration. If either file is missing, this source returns an empty repository and is effectively skipped.
+  </Accordion>
+
+  <Accordion title="4. ConfigSource — reads .magento.docker.yml">
+    `ConfigSource` reads an optional `.magento.docker.yml` (or `.magento.docker.yaml`) file in your project root. This file lets you declare service versions and other settings in YAML without specifying them on the command line every time. Services listed in this file are enabled by default unless you explicitly set `enabled: false`.
+  </Accordion>
+
+  <Accordion title="5. CliSource — highest priority">
+    `CliSource` reads the flags passed to `build:compose`. Because it is applied last, any CLI flag overrides every other source. This is useful for one-off customizations—enabling Xdebug, choosing a sync engine, or pinning a specific PHP version—without changing any configuration files.
+  </Accordion>
+</AccordionGroup>
+
+## The `.magento.app.yaml` file
+
+For projects deployed on Adobe Commerce Cloud, `.magento.app.yaml` is the primary configuration file. Magento Cloud Docker uses it as a source of truth for:
+
+- **PHP version** — parsed from the `type` field (for example `php:8.2`).
+- **Service relationships** — the `relationships` map is cross-referenced against `.magento/services.yaml` to determine which services to enable and at which version.
+- **PHP extensions** — `runtime.extensions` and `runtime.disabled_extensions` are forwarded to the PHP container.
+- **Cron jobs** — `crons` entries become cron container jobs.
+- **Application mounts** — `mounts` entries create the bind-mount paths inside the containers.
+
+```yaml
+# .magento.app.yaml (excerpt)
+name: myapp
+type: 'php:8.2'
+relationships:
+  database: 'db:mysql'
+  redis: 'redis:redis'
+  elasticsearch: 'elasticsearch:elasticsearch'
+runtime:
+  extensions:
+    - xsl
+    - blackfire:
+        configuration:
+          server_id: 'SERVER_ID'
+          server_token: 'SERVER_TOKEN'
+crons:
+  cronrun:
+    spec: '* * * * *'
+    cmd: 'php bin/magento cron:run'
+```
+
+## The `.magento.docker.yml` file
+
+The `.magento.docker.yml` file (also accepted as `.magento.docker.yaml`) provides a project-level way to set configuration that persists across `build:compose` runs without repeating CLI flags. It is read by `ConfigSource` and sits above the Cloud YAML sources in priority, so it can override parsed values from `.magento.app.yaml`.
+
+```yaml
+# .magento.docker.yml
+name: myapp
+services:
+  php:
+    version: '8.2'
+  mysql:
+    version: '10.6'
+  redis:
+    version: '7.0'
+  elasticsearch:
+    version: '8.5'
+    enabled: false
+```
+
+<Note>
+  Every `.magento.docker.yml` file must include a `name` key. The `build:compose` command throws an error if the name cannot be parsed.
+</Note>
+
+## The `.magento.env.yaml` variables section
+
+`BaseSource` reads the `.docker/config.php` file—generated by `build:compose` and committed to the repository—to seed the `variables` map that becomes container environment variables. The original values typically come from your `.magento.env.yaml` file via the `--env-vars` CLI flag or the `variables` key in `.magento.docker.yml`.
+
+See [Environment variables](/configuration/environment-variables) for the full variable reference and how to pass them at build time.
+
+## CLI flag overrides
+
+Because `CliSource` is applied last, any flag you pass to `build:compose` takes precedence over every other source. This makes the CLI the right place for:
+
+- Switching modes (`--mode developer`)
+- Enabling optional services (`--with-xdebug`, `--with-cron`)
+- Overriding service versions (`--php 8.3`, `--es 8.11`)
+- Choosing a file sync engine (`--sync-engine mutagen`)
+- Passing environment variables (`--env-vars '{"VARIABLE":"value"}'`)
+
+```bash
+./vendor/bin/ece-docker build:compose \
+  --mode developer \
+  --php 8.2 \
+  --es 8.11 \
+  --with-xdebug \
+  --sync-engine mutagen
+```
+
+See [Services](/configuration/services) for a complete list of CLI flags, and [File sync](/configuration/file-sync) for sync engine details.
+
+## Next steps
+
+<Columns cols={3}>
+  <Card title="Services" icon="server" href="/configuration/services">
+    All available service options, version flags, and enable/disable switches.
+  </Card>
+  <Card title="Environment variables" icon="brackets-curly" href="/configuration/environment-variables">
+    How to pass Cloud environment variables into containers at build time.
+  </Card>
+  <Card title="File sync" icon="arrows-rotate" href="/configuration/file-sync">
+    Compare the four sync engines and set up Mutagen or docker-sync.
+  </Card>
+</Columns>

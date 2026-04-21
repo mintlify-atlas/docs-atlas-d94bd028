@@ -1,0 +1,98 @@
+---
+title: "Upgrade Magento Cloud Docker to a New Version"
+description: "Update the magento/magento-cloud-docker Composer package and regenerate docker-compose.yml to pick up new services, options, and bug fixes."
+keywords: ["upgrade", "composer update", "cloud docker", "version", "docker-compose"]
+---
+
+Magento Cloud Docker follows semantic versioning and ships updates as a Composer package. Upgrading involves pulling the new package, regenerating your `docker-compose.yml`, and restarting the stack. Because the generated file can change between releases—new services, renamed options, updated image tags—you must regenerate it after every upgrade rather than editing the existing file.
+
+The current stable release is **1.4.7**.
+
+<Warning>
+Never skip the regeneration step after an upgrade. Running an outdated `docker-compose.yml` against a newer version of the tool can produce mismatched container configurations that are difficult to debug.
+</Warning>
+
+## Steps to upgrade
+
+<Steps>
+  <Step title="Update the Composer package">
+    Run `composer update` targeting the Cloud Docker package. Using the package name directly avoids unintended updates to other dependencies.
+
+    ```bash
+    composer update magento/magento-cloud-docker
+    ```
+
+    Composer resolves the latest compatible version based on the constraint in your `composer.json` and updates `composer.lock` accordingly. Commit both files after the update.
+  </Step>
+
+  <Step title="Review the changelog">
+    Before regenerating, check the package's changelog for any breaking changes or removed options that may affect your `build:compose` command. Pay attention to deprecated flags—for example, `--set-docker-host` was marked deprecated and does nothing in the current release.
+  </Step>
+
+  <Step title="Regenerate docker-compose.yml">
+    Re-run your `build:compose` command with the same flags you used previously. The command writes a fresh `docker-compose.yml` that reflects the updated package.
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode developer --with-xdebug
+    ```
+
+    If you use `build:custom:compose`, pass your JSON configuration string again:
+
+    ```bash
+    ./vendor/bin/ece-docker build:custom:compose "$CONFIG"
+    ```
+
+    <Note>
+    The generated file is prepended with a comment containing the exact command used to create it, making it easy to reproduce:
+
+    ```yaml
+    # ./vendor/bin/ece-docker build:compose --mode developer --with-xdebug
+    version: '2.1'
+    services:
+      ...
+    ```
+    </Note>
+  </Step>
+
+  <Step title="Restart the containers">
+    Bring the stack down and back up so Docker Compose picks up the new configuration.
+
+    ```bash
+    docker-compose down
+    docker-compose up -d
+    ```
+
+    If base images have changed in the new release, force a pull before starting:
+
+    ```bash
+    docker-compose pull
+    docker-compose up -d
+    ```
+  </Step>
+</Steps>
+
+## Pinning a specific version
+
+If you need to hold a particular version while the rest of the project moves forward, pin the constraint in `composer.json`:
+
+```json
+{
+  "require": {
+    "magento/magento-cloud-docker": "1.4.7"
+  }
+}
+```
+
+Remove the pin and run `composer update magento/magento-cloud-docker` when you are ready to upgrade.
+
+## Checking the installed version
+
+```bash
+composer show magento/magento-cloud-docker | grep versions
+```
+
+Or inspect `composer.lock` directly:
+
+```bash
+grep -A2 '"name": "magento/magento-cloud-docker"' composer.lock
+```

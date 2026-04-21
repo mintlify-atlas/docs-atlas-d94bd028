@@ -1,0 +1,127 @@
+---
+title: 'ece-docker build:dist Command Reference'
+description: 'Reference for the ece-docker build:dist command, which regenerates .dist config files from your Cloud YAML without rebuilding the full docker-compose.yml.'
+---
+
+The `build:dist` command regenerates the `.docker/` distribution files — `config.php.dist`, `config.env`, and related support files — from your Cloud configuration sources (`BaseSource`, `CloudBaseSource`, and `CloudSource`), without regenerating the full `docker-compose.yml`. This is useful when you have changed your Cloud YAML files and only need to refresh the environment variable config, not the entire service topology.
+
+```bash
+./vendor/bin/ece-docker build:dist
+```
+
+The command takes no options. It reads `.magento.app.yaml` and `.magento/services.yaml` from the current project directory and writes updated distribution files to `.docker/`.
+
+## What the dist generator produces
+
+Running `build:compose` writes the following files into your project's `.docker/` directory:
+
+| File | Description |
+|------|-------------|
+| `docker/config.php.dist` | PHP array of base64-encoded Cloud environment variables (`MAGENTO_CLOUD_RELATIONSHIPS`, `MAGENTO_CLOUD_ROUTES`, `MAGENTO_CLOUD_VARIABLES`, `MAGENTO_CLOUD_APPLICATION`). Used by `ece-tools` during the build and deploy hooks. |
+| `docker/config.env` | Flat `KEY=value` file with the same Cloud variables in environment-variable format. Sourced by `docker-compose` for containers that need the Cloud runtime context. |
+
+## Files in the dist/ directory
+
+The following files ship inside the `dist/` directory of the `magento/magento-cloud-docker` package and are referenced during environment setup.
+
+### `dist/php.dev.ini`
+
+A PHP INI override file used in developer mode. It enables opcode cache timestamp validation so that PHP picks up file changes without requiring a container restart:
+
+```ini
+; dist/php.dev.ini
+; configuration for development mode
+opcache.validate_timestamps = 1
+```
+
+This file is mounted into the PHP containers when you build in `--mode=developer`.
+
+### `dist/docker-sync.yml`
+
+A configuration file for the [docker-sync](http://docker-sync.io) file sync tool. It is used when you pass `--sync-engine=docker-sync` to `build:compose`.
+
+<Warning>
+  The `docker-sync` sync engine is deprecated and will be removed in the next minor release. Use `mutagen` or `native` instead.
+</Warning>
+
+### `dist/mutagen.sh`
+
+A shell script that configures [Mutagen](https://mutagen.io) file synchronization between your host and the Docker volume. It is used when you pass `--sync-engine=mutagen` to `build:compose`.
+
+Run this script after starting your containers to begin bidirectional file sync:
+
+```bash
+bash .docker/mutagen.sh
+```
+
+### `dist/bin/magento-docker`
+
+A helper shell script installed to `.docker/bin/magento-docker` (also available as `bin/magento-docker` in the project root). It provides shorthand wrappers for common `docker-compose run` operations.
+
+Common usage examples:
+
+```bash
+# Run the full ece-deploy sequence
+bin/magento-docker ece-redeploy
+
+# Open a bash session in the deploy container
+bin/magento-docker bash
+
+# Run a Magento CLI command
+bin/magento-docker magento-command cache:flush
+
+# Run composer inside the container
+bin/magento-docker composer install
+```
+
+### `dist/mysql/`
+
+The `dist/mysql/` directory contains subdirectories that are mounted as volumes in the database container when you enable optional database features.
+
+| Path | Flag that activates it | Purpose |
+|------|------------------------|---------|
+| `dist/mysql/docker-entrypoint-initdb.d/` | `--with-entrypoint` | SQL or shell scripts placed here run automatically when the MariaDB container initializes for the first time. |
+| `dist/mysql/mariadb.conf.d/` | `--with-mariadb-conf` | Custom MariaDB configuration files (`.cnf`) placed here are loaded by MariaDB on startup. |
+
+To use the entrypoint volume:
+
+```bash
+./vendor/bin/ece-docker build:compose --with-entrypoint
+```
+
+Place your SQL initialization scripts in `.docker/mysql/docker-entrypoint-initdb.d/` before starting the containers. MariaDB runs them in alphabetical order the first time the database volume is created.
+
+To use the MariaDB configuration volume:
+
+```bash
+./vendor/bin/ece-docker build:compose --with-mariadb-conf
+```
+
+Place custom `.cnf` files in `.docker/mysql/mariadb.conf.d/` to override MariaDB settings such as `max_allowed_packet` or `innodb_buffer_pool_size`.
+
+### `dist/mnt/` and `dist/tmp/`
+
+Internal mount point directories used by the generated Docker volumes. These directories are created inside the container image at build time to serve as stable mount targets.
+
+## How config.php.dist and config.env are generated
+
+The `Generator` class constructs `MAGENTO_CLOUD_RELATIONSHIPS` from the enabled services at build time. For example, if MariaDB and Redis are both enabled, the relationships array includes connection details for both. It also generates:
+
+- `MAGENTO_CLOUD_ROUTES` — HTTP and HTTPS route entries using the configured `--host` and `--port` values.
+- `MAGENTO_CLOUD_VARIABLES` — Default admin credentials (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_URL`).
+- `MAGENTO_CLOUD_APPLICATION` — Hooks and mounts from `.magento.app.yaml`.
+
+<Tip>
+  You can edit `docker/config.env` directly to override environment variables for a specific run without regenerating the entire Docker Compose file.
+</Tip>
+
+## Related commands
+
+<CardGroup cols={2}>
+  <Card title="build:compose" icon="file-code" href="/cli/build-compose">
+    The command that triggers dist generation as part of its run
+  </Card>
+  <Card title="build:custom:compose" icon="brackets-curly" href="/cli/build-custom-compose">
+    Also triggers dist generation from a JSON configuration string
+  </Card>
+</CardGroup>

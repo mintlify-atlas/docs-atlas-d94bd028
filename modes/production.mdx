@@ -1,0 +1,171 @@
+---
+title: 'Production mode for Magento Cloud Docker builds'
+description: 'How Magento Cloud Docker production mode works, which services it requires, how volumes and networks are structured, and how to generate the Compose file.'
+keywords: ['magento cloud docker', 'production mode', 'build:compose', 'docker-compose', 'sync engine', 'mount', 'volumes', 'networks']
+---
+
+Production mode is the default build mode in Magento Cloud Docker and is designed to match the container topology of Adobe Commerce Cloud as closely as possible. Application code is baked into the image or served from a named volume rather than a live host bind mount, which means the environment behaves like a real cloud deployment and is well-suited for integration testing, staging validation, and pre-production verification.
+
+## Generating the Compose file
+
+Pass `--mode=production` (or omit `--mode` entirely, since `production` is the default) to generate a production-mode `docker-compose.yml`:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=production
+```
+
+To pin service versions at the same time:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=production --php=8.3 --db=10.6 --redis=7.2
+```
+
+<Note>
+  `production` is the value set by `BaseSource` before any CLI flags are applied, so you can omit `--mode` entirely when generating a production Compose file.
+</Note>
+
+## Required services
+
+`ProductionBuilder` always includes the following six services regardless of what is in `.magento.app.yaml` or `.magento.docker.yml`. They cannot be removed without replacing the builder entirely.
+
+| Service | Container name | Role |
+|---------|---------------|------|
+| `generic` | generic | Shared environment variable container injected into all other services |
+| `build` | build | Runs the Magento build hook (`cloud-build`) |
+| `deploy` | deploy | Runs the Magento deploy and post-deploy hooks |
+| `web` | web | Nginx reverse proxy serving the storefront |
+| `fpm` | fpm | PHP-FPM process manager |
+| `db` | db | MariaDB database |
+
+Optional services—such as Redis, Elasticsearch, RabbitMQ, Varnish, and Xdebug—are added only when enabled through configuration or CLI flags.
+
+## Sync engines
+
+Production mode supports two sync engines, configured with the `--sync-engine` flag:
+
+| Engine | Description |
+|--------|-------------|
+| `mount` | Default. Uses Docker named volumes for the Magento codebase. Volumes are created by the builder and populated during the build phase. |
+| `native` | Uses a direct bind mount from your host filesystem into the containers. Useful when you want production-mode service topology with live host files. |
+
+The default sync engine is `mount`. To switch to native bind mounts:
+
+```bash
+./vendor/bin/ece-docker build:compose --mode=production --sync-engine=native
+```
+
+<Tip>
+  Use `mount` (the default) when you want isolated, image-consistent code volumes. Use `native` only when you need to read host files from a production-mode service layout without switching to developer mode.
+</Tip>
+
+## Volume layout
+
+When the sync engine is `mount`, `ProductionBuilder` creates named Docker volumes for the Magento codebase. The core volumes, defined as constants on `BuilderInterface`, are:
+
+| Volume | Constant | Purpose |
+|--------|----------|---------|
+| `<project>-magento-db` | `VOLUME_MAGENTO_DB` | MariaDB data directory (`/var/lib/mysql`) |
+| `vendor` | `VOLUME_MAGENTO_VENDOR` | Composer vendor directory |
+| `generated` | `VOLUME_MAGENTO_GENERATED` | Generated code and DI artifacts |
+| `.docker/mnt` | `VOLUME_DOCKER_MNT` | Docker mount helper directory |
+| `.docker/mysql/mariadb.conf.d` | `VOLUME_MARIADB_CONF` | Custom MariaDB configuration (opt-in via `--with-mariadb-conf`) |
+| `.docker/mysql/docker-entrypoint-initdb.d` | `VOLUME_DOCKER_ENTRYPOINT` | DB initialisation scripts (opt-in via `--with-entrypoint`) |
+
+<Note>
+  The `generated` volume is only created for Magento versions 2.2.0 and above. For older versions, generated code is not tracked in a separate volume.
+</Note>
+
+When the multi-database split-database feature is enabled, two additional volumes are added:
+
+| Volume | Constant | Purpose |
+|--------|----------|---------|
+| `magento-db-quote` | `VOLUME_MAGENTO_DB_QUOTE` | Quote database |
+| `magento-db-sales` | `VOLUME_MAGENTO_DB_SALES` | Sales database |
+
+When the sync engine is `native`, Magento code volumes are not created by the builder—the host directory is mounted directly.
+
+## Network layout
+
+`ProductionBuilder` creates exactly two Docker networks:
+
+| Network | Constant | Driver | Purpose |
+|---------|----------|--------|---------|
+| `magento` | `NETWORK_MAGENTO` | `bridge` | All runtime services (web, fpm, db, cache, etc.) |
+| `magento-build` | `NETWORK_MAGENTO_BUILD` | `bridge` | Build and deploy containers, isolated from the public network |
+
+## Deployment workflow
+
+<Steps>
+  <Step title="Generate the Compose file">
+    Run `build:compose` from your Magento project root to write `docker-compose.yml`:
+
+    ```bash
+    ./vendor/bin/ece-docker build:compose --mode=production
+    ```
+  </Step>
+
+  <Step title="Pull images">
+    Download all images before starting to avoid timeout failures on first run:
+
+    ```bash
+    docker-compose pull
+    ```
+  </Step>
+
+  <Step title="Start the containers">
+    Bring up all services in detached mode:
+
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+
+  <Step title="Run the build hook">
+    Compile assets and generate code inside the `build` container:
+
+    ```bash
+    docker-compose run --rm build cloud-build
+    ```
+  </Step>
+
+  <Step title="Run the deploy hook">
+    Install or upgrade Magento and apply schema changes:
+
+    ```bash
+    docker-compose run --rm deploy cloud-deploy
+    ```
+  </Step>
+
+  <Step title="Run the post-deploy hook">
+    Warm caches and run any final post-deployment steps:
+
+    ```bash
+    docker-compose run --rm deploy cloud-post-deploy
+    ```
+  </Step>
+</Steps>
+
+## Optional services in production mode
+
+The following services can be added to a production-mode build through CLI flags:
+
+<CardGroup cols={2}>
+  <Card title="Xdebug" icon="bug">
+    `--with-xdebug` — adds the `fpm_xdebug` sidecar container for step debugging.
+  </Card>
+  <Card title="Cron container" icon="clock">
+    `--with-cron` — adds a dedicated cron container that reads jobs from `.magento.app.yaml`.
+  </Card>
+  <Card title="Split databases" icon="database">
+    Pass `--expose-db-quote-port` or `--expose-db-sales-port` to enable the quote and sales database containers.
+  </Card>
+  <Card title="Custom registry" icon="box">
+    `--custom-registry` — pulls all images from a private Docker registry mirror.
+  </Card>
+</CardGroup>
+
+## Related pages
+
+- [Developer mode](/modes/developer) — use this mode for active development with live file sync.
+- [File sync engines](/configuration/file-sync) — details on the `native` sync engine option available in both modes.
+- [Services](/configuration/services) — full reference for every CLI flag and optional service.

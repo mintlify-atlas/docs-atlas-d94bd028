@@ -1,0 +1,79 @@
+---
+title: "Magento Cloud Docker: Local Cloud Development Tool"
+description: "Learn what Magento Cloud Docker is, how it fits into the Magento Cloud Suite, which services it supports, and how to choose between environment modes."
+keywords: ["magento cloud docker", "magento cloud suite", "ece-docker", "local development", "docker compose"]
+---
+
+Magento Cloud Docker is a package in the Magento Cloud Suite that lets you deploy and test your Adobe Commerce Cloud project on your local workstation. It generates Docker Compose configurations that mirror your Cloud topology, so the environment you develop against locally behaves the same way as your production Cloud instance.
+
+## What Magento Cloud Docker does
+
+The package provides the `ece-docker` CLI tool. You run `build:compose` to generate a `docker-compose.yml` file tailored to your project's PHP version, services, and environment mode. You then start, stop, and interact with those containers using standard Docker Compose commands.
+
+The generated environment is self-contained: it includes every service your Magento store needs—web server, database, cache, search, mail—all wired together through a Docker network.
+
+## The Magento Cloud Suite
+
+Magento Cloud Docker is one of four packages that make up the Magento Cloud Suite. They work together to manage and deploy Magento Commerce on the Cloud platform.
+
+| Package | Role |
+|---|---|
+| [`magento/ece-tools`](https://github.com/magento/ece-tools) | Scripts and tools for managing and deploying Cloud projects |
+| [`magento/magento-cloud-components`](https://github.com/magento/magento-cloud-components) | Extended Magento core functionality for Cloud-deployed sites |
+| [`magento/magento-cloud-docker`](https://github.com/magento/magento-cloud-docker) | Docker images and configuration to run Magento locally |
+| [`magento/magento-cloud-patches`](https://github.com/magento/magento-cloud-patches) | Patches that improve Magento integration with Cloud environments |
+
+## Environment modes
+
+When you run `build:compose`, you choose between two modes using the `--mode` flag. The mode controls how files are served and how the container network is structured.
+
+### Developer mode
+
+Developer mode (`--mode=developer`) is optimised for active development. Your local project files are mounted directly into the containers, so changes you make on the host are immediately available inside the environment without a rebuild. You can pair this with a file sync engine—native Docker mounts, Mutagen, or docker-sync—to tune performance on your operating system.
+
+### Production mode
+
+Production mode (`--mode=production`) is the default. It simulates the full Adobe Commerce Cloud deployment pipeline, including the build and deploy hooks managed by `ece-tools`. Files are copied into the container volumes at deploy time, matching how the Cloud platform handles your code. Use this mode to validate your deployment configuration before pushing to Cloud.
+
+## Supported services
+
+The following services can be included in your local environment. All are optional except PHP and Nginx, which are always present.
+
+| Service | Docker image |
+|---|---|
+| PHP (CLI and FPM) | `magento/magento-cloud-docker-php` |
+| Nginx | `magento/magento-cloud-docker-nginx` |
+| MariaDB (MySQL) | `mariadb` |
+| Redis | `redis` |
+| Valkey | `valkey/valkey` |
+| Elasticsearch | `magento/magento-cloud-docker-elasticsearch` |
+| OpenSearch | `magento/magento-cloud-docker-opensearch` |
+| Varnish | `magento/magento-cloud-docker-varnish` |
+| RabbitMQ | `rabbitmq` |
+| ActiveMQ Artemis | `apache/activemq-artemis` |
+| MailHog | `magento/magento-cloud-docker-mailhog` |
+| Node.js | `node` |
+| Selenium | `selenium/standalone-chrome` |
+| Zookeeper | `zookeeper` |
+| Blackfire | `blackfire/blackfire` |
+
+<Note>
+  Magento Cloud Docker is not an official Adobe Commerce support channel. For project-specific help, submit a ticket through the [Magento Support Portal](https://support.magento.com).
+</Note>
+
+## Explore the documentation
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install the package with Composer and verify the CLI is available
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Generate your first Docker Compose file and run Magento locally
+  </Card>
+  <Card title="Deployment modes" icon="sliders" href="/modes/production">
+    Compare developer and production modes in detail
+  </Card>
+  <Card title="CLI reference" icon="terminal" href="/cli/overview">
+    Full reference for `build:compose` and all available options
+  </Card>
+</CardGroup>

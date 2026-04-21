@@ -1,0 +1,144 @@
+---
+title: 'PHP Docker Images for Magento Cloud Docker'
+description: 'Reference for the PHP CLI and PHP-FPM Docker images used in Magento Cloud Docker, covering supported versions, bundled extensions, and XDebug setup.'
+keywords: ['php docker image', 'magento cloud docker php', 'php-fpm', 'php cli', 'php extensions', 'xdebug']
+---
+
+Magento Cloud Docker ships PHP images in two variants — CLI and FPM — for every supported PHP version. The CLI image runs Composer, Magento CLI commands, cron tasks, and build hooks. The FPM image serves PHP-FastCGI requests behind the Nginx container. Both variants are built from the official `php` base image and include the same set of extensions.
+
+## Supported versions
+
+| PHP version | CLI image tag | FPM image tag |
+|---|---|---|
+| 8.0 | `magento/magento-cloud-docker-php:8.0-cli` | `magento/magento-cloud-docker-php:8.0-fpm` |
+| 8.1 | `magento/magento-cloud-docker-php:8.1-cli` | `magento/magento-cloud-docker-php:8.1-fpm` |
+| 8.2 | `magento/magento-cloud-docker-php:8.2-cli` | `magento/magento-cloud-docker-php:8.2-fpm` |
+| 8.3 | `magento/magento-cloud-docker-php:8.3-cli` | `magento/magento-cloud-docker-php:8.3-fpm` |
+| 8.4 | `magento/magento-cloud-docker-php:8.4-cli` | `magento/magento-cloud-docker-php:8.4-fpm` |
+| 8.5 | `magento/magento-cloud-docker-php:8.5-cli` | `magento/magento-cloud-docker-php:8.5-fpm` |
+
+The version tag shown above is the service version only. In a generated `docker-compose.yml` the full tag also includes the Magento Cloud Docker package version, for example `8.3-fpm-1.4.2`. The build suffix is resolved automatically at the time `build:compose` runs.
+
+## Selecting a PHP version
+
+Pass the `--php` flag to `build:compose` to choose a PHP version:
+
+```bash
+./vendor/bin/ece-docker build:compose --php 8.3
+```
+
+Both the CLI and FPM containers are set to the same version. You cannot mix versions between the two containers.
+
+## Bundled PHP extensions
+
+The following extensions are installed in every PHP image. Extensions marked as built-in are compiled into the official PHP base image and are always present; the remaining extensions are installed during the image build.
+
+### Default extensions
+
+These extensions are enabled by default in all generated environments:
+
+| Extension | Type | Notes |
+|---|---|---|
+| `bcmath` | Core | |
+| `bz2` | Core | |
+| `calendar` | Core | |
+| `exif` | Core | |
+| `gd` | Core | JPEG and FreeType support included |
+| `intl` | Core | |
+| `mysqli` | Core | |
+| `opcache` | Core | Built-in on PHP 8.5+ |
+| `pdo_mysql` | Core | |
+| `pcntl` | Core | |
+| `soap` | Core | |
+| `sockets` | Core | |
+| `sodium` | Installation script | Compiled from libsodium 1.0.18 |
+| `sysvmsg` | Core | |
+| `sysvsem` | Core | |
+| `sysvshm` | Core | |
+| `xsl` | Core | |
+| `zip` | Core | |
+| `ftp` | Core | Built-in on PHP &lt; 8.2; compiled for 8.2+ |
+
+### Additional pre-installed extensions
+
+These extensions are installed in the image but not enabled by default. You can enable them through your `.magento.app.yaml` PHP extension configuration:
+
+| Extension | Type | Version constraints |
+|---|---|---|
+| `blackfire` | Installation script | PHP 7.2–8.4 |
+| `gmp` | Core | All versions |
+| `gnupg` | PECL | All versions |
+| `gettext` | Core | PHP &lt; 8.5 |
+| `ldap` | Installation script | All versions |
+| `mailparse` | PECL | All versions |
+| `msgpack` | PECL | All versions |
+| `oauth` | PECL | All versions |
+| `pcov` | PECL | All versions |
+| `pspell` | Core | PHP &lt; 8.5 |
+| `raphf` | PECL | All versions |
+| `redis` | PECL | All versions |
+| `shmop` | Core | All versions |
+| `tidy` | Core | All versions |
+| `xdebug` | PECL | See version table below |
+| `xmlrpc` | Core / PECL | Core on PHP 7.x; PECL on PHP 8.x |
+| `yaml` | PECL | All versions |
+
+### Built-in extensions
+
+The following extensions are compiled into the PHP base image and are always available regardless of configuration:
+
+`ctype`, `curl`, `date`, `dom`, `fileinfo`, `filter`, `hash`, `iconv`, `json`, `mbstring`, `mysqlnd`, `openssl`, `pcre`, `pdo`, `pdo_sqlite`, `phar`, `posix`, `readline`, `session`, `simplexml`, `sqlite3`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `zlib`
+
+## Enabling XDebug
+
+XDebug is pre-installed in the FPM image but is disabled by default. Pass the `--with-xdebug` flag to `build:compose` to enable it:
+
+```bash
+./vendor/bin/ece-docker build:compose --with-xdebug
+```
+
+This adds an `fpm_xdebug` service to the generated `docker-compose.yml` that runs alongside the standard FPM container. The Nginx container forwards requests that carry an `XDEBUG_SESSION` cookie directly to `fpm_xdebug`, bypassing the Varnish cache for debug sessions.
+
+The XDebug PECL package version installed depends on the PHP version:
+
+| PHP version | XDebug version |
+|---|---|
+| 8.0–8.1 | xdebug-3.1.2 |
+| 8.2 | xdebug-3.2.0 |
+| 8.3 | xdebug-3.3.0 |
+| 8.4 | xdebug-3.4.0 |
+
+<Note>
+  XDebug is not available for PHP 8.5. The `--with-xdebug` flag has no effect when using PHP 8.5.
+</Note>
+
+## Environment variables
+
+Both CLI and FPM images expose the following environment variables. You can override any of them in `docker-compose.yml` or through your environment configuration.
+
+| Variable | Default | Description |
+|---|---|---|
+| `PHP_MEMORY_LIMIT` | `2G` (FPM) / `-1` (CLI) | Memory limit passed to the PHP runtime |
+| `PHP_VALIDATE_TIMESTAMPS` | `1` | Whether PHP checks file timestamps for opcode cache invalidation |
+| `MAGENTO_RUN_MODE` | `production` | Magento run mode (`production` or `developer`) |
+| `UPLOAD_MAX_FILESIZE` | `64M` | Maximum upload file size (FPM only) |
+| `SENDMAIL_PATH` | `/dev/null` | Path to the sendmail binary; set to `mhsendmail` to route mail through MailHog |
+| `PHPRC` | `/app/php.ini` | Path to the active `php.ini` file |
+| `DEBUG` | `false` | Enables verbose entrypoint logging |
+
+## Overriding PHP configuration
+
+The entrypoint reads a `php.ini` file from the Magento application root (`/app/php.ini` by default, controlled by `PHPRC`). Create this file in your project root to override any PHP directive without rebuilding the image.
+
+<Note>
+  For development overrides — such as disabling `opcache.validate_timestamps` or increasing error reporting — you can place a `php.dev.ini` file in your project root. The CLI container's entrypoint merges `php.dev.ini` on top of `php.ini` when it is present.
+</Note>
+
+## CLI image extras
+
+The CLI image includes additional tooling that is not present in the FPM image:
+
+- **Composer** — installed at `/usr/local/bin/composer` (version pinned per image build)
+- **Node.js LTS** and **Grunt CLI** — for front-end asset compilation
+- **MailHog `mhsendmail`** — a drop-in `sendmail` replacement that routes outbound mail to the MailHog SMTP server
+- **`magento-installer`**, **`magento-command`**, **`ece-command`**, **`cloud-build`**, **`cloud-deploy`**, **`cloud-post-deploy`**, **`run-cron`**, **`run-hooks`** — helper scripts for Magento lifecycle operations
